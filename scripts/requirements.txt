@@ -1,0 +1,4 @@
+numpy
+lameenc
+pillow
+mutagen
