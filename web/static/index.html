@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#07090d" />
+  <meta name="description" content="AETHER — a glassy, gamer-first music player. Every album, every language, every region." />
+  <title>AETHER // Music Core</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%2307090d'/%3E%3Cpath d='M14 44 29 14h7l14 30h-9l-3-7H25l-3 7zm14-14h8l-4-9z' fill='%2354e8ff'/%3E%3C/svg%3E" />
+  <link rel="stylesheet" href="/styles.css" />
+  <script src="/app.js" defer></script>
+</head>
+<body data-accent="cyan" data-theme="midnight">
+  <div class="ambient ambient-one" aria-hidden="true"></div>
+  <div class="ambient ambient-two" aria-hidden="true"></div>
+  <div class="noise" aria-hidden="true"></div>
+
+  <div class="app-shell">
+    <aside class="sidebar glass-panel" aria-label="Main navigation">
+      <button class="brand" data-action="navigate" data-view="discover" aria-label="AETHER home">
+        <span class="brand-mark">
+          <svg viewBox="0 0 40 40" aria-hidden="true"><path d="M7 30 17 8h6l10 22h-7l-2-5h-8l-2 5zm11-11h6l-3-7z" fill="currentColor"/><path d="M29 7h5v5h-5z" fill="currentColor" opacity=".45"/></svg>
+        </span>
+        <span class="brand-type">AETHER<small>MUSIC CORE</small></span>
+      </button>
+
+      <div class="player-profile">
+        <span class="profile-dot"></span>
+        <div><strong>PLAYER ONE</strong><small>READY FOR TAKEOFF</small></div>
+        <span class="profile-level">01</span>
+      </div>
+
+      <nav class="main-nav">
+        <span class="nav-label">NAVIGATE</span>
+        <button class="nav-item active" data-action="navigate" data-view="discover"><span data-icon="compass"></span><span>Discover</span><span class="nav-key">01</span></button>
+        <button class="nav-item" data-action="navigate" data-view="library"><span data-icon="grid"></span><span>Library</span><span class="nav-key">02</span></button>
+        <button class="nav-item" data-action="navigate" data-view="artists"><span data-icon="mic"></span><span>Artists</span><span class="nav-key">03</span></button>
+        <span class="nav-label nav-label-spaced">WORLDS</span>
+        <button class="nav-item" data-action="navigate" data-view="languages"><span data-icon="globe"></span><span>Languages</span><span class="nav-key">04</span></button>
+        <button class="nav-item" data-action="navigate" data-view="regions"><span data-icon="map"></span><span>Regions</span><span class="nav-key">05</span></button>
+        <span class="nav-label nav-label-spaced">YOUR STASH</span>
+        <button class="nav-item" data-action="navigate" data-view="favorites"><span data-icon="heart"></span><span>Favorites</span><span class="nav-count" id="favorite-count">0</span></button>
+        <button class="nav-item" data-action="navigate" data-view="playlists"><span data-icon="list"></span><span>Playlists</span><span class="nav-key">06</span></button>
+      </nav>
+
+      <div class="sidebar-bottom">
+        <button class="nav-item" data-action="navigate" data-view="settings"><span data-icon="settings"></span><span>Settings</span><span class="nav-key">07</span></button>
+        <div class="core-status"><span class="status-pulse"></span><span>RUST CORE ONLINE</span><span class="core-version">v0.1</span></div>
+      </div>
+    </aside>
+
+    <main class="main-shell">
+      <header class="topbar">
+        <button class="icon-button mobile-menu" data-action="toggle-mobile-nav" aria-label="Open navigation"><span data-icon="menu"></span></button>
+        <div class="search-box">
+          <span data-icon="search"></span>
+          <input id="global-search" type="search" placeholder="Search tracks, albums, artists, worlds..." autocomplete="off" aria-label="Search your library" />
+          <kbd>/</kbd>
+        </div>
+        <div class="top-actions">
+          <button class="scan-button" id="scan-button" data-action="rescan"><span class="scan-icon" data-icon="refresh"></span><span id="scan-label">Scan library</span></button>
+          <button class="icon-button" data-action="navigate" data-view="settings" aria-label="Settings"><span data-icon="settings"></span></button>
+          <div class="avatar" title="Player One">P1</div>
+        </div>
+      </header>
+
+      <div id="view" class="view" aria-live="polite"></div>
+    </main>
+  </div>
+
+  <div class="mobile-scrim" data-action="toggle-mobile-nav" aria-hidden="true"></div>
+
+  <section class="player glass-panel" id="player" aria-label="Music player">
+    <div class="now-playing">
+      <div class="player-cover-wrap">
+        <img id="player-cover" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='80' height='80'%3E%3Crect width='80' height='80' rx='14' fill='%23141922'/%3E%3Cpath d='M25 55 38 22h5l13 33h-6l-2-5H33l-2 5zm12-12h7l-3-8z' fill='%2354e8ff'/%3E%3C/svg%3E" alt="" />
+        <span class="cover-shine"></span>
+      </div>
+      <div class="now-playing-copy">
+        <strong id="player-title">Select a track</strong>
+        <span id="player-artist">Your next world is loading</span>
+      </div>
+      <button class="icon-button player-favorite" id="player-favorite" data-action="toggle-favorite" aria-label="Favorite current track" disabled><span data-icon="heart"></span></button>
+    </div>
+
+    <div class="player-center">
+      <div class="player-controls">
+        <button class="icon-button" id="shuffle-button" data-action="toggle-shuffle" aria-label="Shuffle" title="Shuffle"><span data-icon="shuffle"></span></button>
+        <button class="icon-button" data-action="previous" aria-label="Previous track"><span data-icon="previous"></span></button>
+        <button class="play-button" id="play-button" data-action="toggle-play" aria-label="Play" disabled><span data-icon="play"></span></button>
+        <button class="icon-button" data-action="next" aria-label="Next track"><span data-icon="next"></span></button>
+        <button class="icon-button" id="repeat-button" data-action="cycle-repeat" aria-label="Repeat" title="Repeat"><span data-icon="repeat"></span><span class="repeat-badge" id="repeat-badge"></span></button>
+      </div>
+      <div class="progress-row">
+        <span id="current-time">0:00</span>
+        <input id="seek" class="range-input seek-input" type="range" min="0" max="1000" value="0" step="1" aria-label="Seek" disabled />
+        <span id="duration">0:00</span>
+      </div>
+    </div>
+
+    <div class="player-right">
+      <canvas id="visualizer" width="150" height="38" aria-label="Audio visualizer"></canvas>
+      <button class="icon-button" id="mute-button" data-action="toggle-mute" aria-label="Mute"><span data-icon="volume"></span></button>
+      <input id="volume" class="range-input volume-input" type="range" min="0" max="100" value="80" step="1" aria-label="Volume" />
+      <button class="icon-button queue-button" data-action="show-queue" aria-label="Show queue" title="Show queue"><span data-icon="queue"></span></button>
+    </div>
+  </section>
+
+  <audio id="audio" preload="metadata"></audio>
+  <div id="modal-root"></div>
+  <div id="toast-region" class="toast-region" aria-live="polite"></div>
+</body>
+</html>

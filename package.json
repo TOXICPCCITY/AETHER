@@ -1,0 +1,9 @@
+{
+  "name": "aether-web-client",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Dependency-free web client for the AETHER Rust music core",
+  "scripts": {
+    "build": "node web/build.mjs"
+  }
+}

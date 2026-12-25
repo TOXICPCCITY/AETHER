@@ -1,0 +1,17 @@
+[package]
+name = "aether"
+version = "0.1.0"
+edition = "2021"
+description = "AETHER — a glassy, gamer-first music player. 100% Rust core, zero dependencies."
+license = "MIT"
+
+[[bin]]
+name = "aether"
+path = "src/main.rs"
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1
+panic = "abort"
+strip = true

@@ -1,0 +1,7 @@
+/target/
+/aether
+/node_modules/
+/library/
+/.aether-data/
+*.log
+.DS_Store
