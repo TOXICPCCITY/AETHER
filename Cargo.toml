@@ -1,17 +1,89 @@
 [package]
 name = "aether"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2021"
-description = "AETHER — a glassy, gamer-first music player. 100% Rust core, zero dependencies."
+rust-version = "1.85"
+description = "AETHER — a high-performance native desktop music player (iced/wgpu) with a zero-dependency web server core."
 license = "MIT"
 
 [[bin]]
 name = "aether"
 path = "src/main.rs"
 
+# The desktop player is the default build: `cargo run --release` launches the
+# native iced application. Build the original zero-dependency web server with
+# `cargo run --release --no-default-features -- serve`.
+[features]
+default = ["desktop"]
+desktop = [
+    "dep:iced",
+    "dep:symphonia",
+    "dep:cpal",
+    "dep:rtrb",
+    "dep:rustfft",
+    "dep:lofty",
+    "dep:rusqlite",
+    "dep:walkdir",
+    "dep:rayon",
+    "dep:reqwest",
+    "dep:tokio",
+    "dep:serde",
+    "dep:serde_json",
+    "dep:dirs",
+    "dep:image",
+    "dep:fuzzy-matcher",
+    "dep:souvlaki",
+    "dep:discord-rich-presence",
+]
+
+# ---------------------------------------------------------------------------
+# Desktop player stack (pure Rust, no Electron / WebView)
+# ---------------------------------------------------------------------------
+
+[dependencies]
+
+# GPU-accelerated UI via wgpu. `canvas` = custom shaders/canvas widgets for the
+# spectrum visualizer and interactive seekbar, `image` = album art decoding,
+# `tokio` = tokio executor so `Task::perform` futures run on a real runtime
+# (reqwest async + spawn_blocking for scans/downloads).
+iced = { version = "0.13.1", optional = true, features = ["canvas", "image", "tokio"] }
+
+# Audio decoding (FLAC/MP3/AAC/OGG/Opus/WAV/ALAC/...) and output.
+symphonia = { version = "0.6", optional = true, features = ["all"] }
+cpal = { version = "0.18", optional = true }
+
+# Lock-free SPSC ring buffer between the decode thread and the RT audio callback.
+rtrb = { version = "0.4", optional = true }
+
+# Real-time FFT for the spectrum analyzer.
+rustfft = { version = "6", optional = true }
+
+# Tag + cover-art extraction, SQLite library index, filesystem walking.
+lofty = { version = "0.26", optional = true }
+rusqlite = { version = "0.32", optional = true, features = ["bundled"] }
+walkdir = { version = "2", optional = true }
+rayon = { version = "1", optional = true }
+
+# Online streaming metadata/audio (LRCLIB, Piped/Invidious) and async runtime.
+reqwest = { version = "0.12", optional = true, default-features = false, features = ["blocking", "rustls-tls", "json"] }
+tokio = { version = "1", optional = true, features = ["rt", "rt-multi-thread"] }
+
+# Settings persistence + cover-art average-colour extraction.
+serde = { version = "1", optional = true, features = ["derive"] }
+serde_json = { version = "1", optional = true }
+dirs = { version = "6", optional = true }
+image = { version = "0.25", optional = true }
+
+# Sub-10ms fuzzy search over the local library.
+fuzzy-matcher = { version = "0.3", optional = true }
+
+# OS integration: Windows SMTC / Linux MPRIS / macOS Now Playing, keys + Discord RPC.
+souvlaki = { version = "0.9", optional = true }
+discord-rich-presence = { version = "1", optional = true }
+
 [profile.release]
 opt-level = 3
-lto = "thin"
+lto = true
 codegen-units = 1
-panic = "abort"
+incremental = false
 strip = true
