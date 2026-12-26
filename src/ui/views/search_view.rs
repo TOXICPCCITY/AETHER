@@ -54,7 +54,24 @@ pub fn view<'a>(app: &Aether) -> Element<'a, Message> {
             col = col.push(track_rows(app, &ListId::Search, indices));
         }
         if let Some(err) = &app.online_error {
-            col = col.push(text(err.clone()).size(12).style(|_t: &iced::Theme| crate::ui::theme::txt(DANGER)));
+            col = col.push(
+                container(
+                    text(err.clone())
+                        .size(12)
+                        .style(|_t: &iced::Theme| crate::ui::theme::txt(DANGER))
+                        .width(iced::Length::Fixed(680.0)),
+                )
+                .padding([10, 14])
+                .style(|_t: &iced::Theme| container::Style {
+                    background: Some(SURFACE_ALT.into()),
+                    border: iced::Border {
+                        color: with_alpha(DANGER, 0.45),
+                        width: 1.0,
+                        radius: iced::border::Radius::new(12.0),
+                    },
+                    ..Default::default()
+                }),
+            );
         }
         if app.online_searching {
             col = col.push(

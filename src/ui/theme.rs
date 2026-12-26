@@ -15,11 +15,23 @@ const fn rgb(r: u8, g: u8, b: u8) -> Color {
     }
 }
 
+const fn rgba(r: u8, g: u8, b: u8, a: f32) -> Color {
+    Color {
+        r: r as f32 / 255.0,
+        g: g as f32 / 255.0,
+        b: b as f32 / 255.0,
+        a,
+    }
+}
+
 pub const BG: Color = rgb(0, 0, 0);
-pub const SURFACE: Color = rgb(10, 10, 10);
-pub const SURFACE_ALT: Color = rgb(18, 18, 18);
-pub const SURFACE_HOVER: Color = rgb(26, 26, 26);
-pub const BORDER: Color = rgb(31, 31, 31);
+/// Glass surfaces: translucent fills over the app's accent-tinted gradient
+/// backdrop, with hairline white borders — frosted panels, not flat black.
+pub const SURFACE: Color = rgba(24, 24, 30, 0.60);
+pub const SURFACE_ALT: Color = rgba(40, 40, 48, 0.55);
+pub const SURFACE_HOVER: Color = rgba(68, 68, 80, 0.62);
+pub const BORDER: Color = rgba(255, 255, 255, 0.10);
+pub const GLASS_BORDER: Color = rgba(255, 255, 255, 0.16);
 pub const TEXT: Color = rgb(255, 255, 255);
 pub const TEXT_DIM: Color = rgb(142, 142, 147);
 pub const TEXT_FAINT: Color = rgb(99, 99, 104);
@@ -38,6 +50,26 @@ impl Default for Palette {
             accent_dim: Color::from_rgb8(90, 90, 96),
         }
     }
+}
+
+fn shade(c: Color, f: f32) -> Color {
+    Color {
+        r: c.r * f + 0.012,
+        g: c.g * f + 0.012,
+        b: c.b * f + 0.016,
+        a: 1.0,
+    }
+}
+
+/// Root backdrop: a near-black diagonal gradient with a whisper of the
+/// accent colour (cover art) glowing from the top-left. The translucent
+/// glass panels composite over this.
+pub fn app_background(palette: Palette) -> iced::Background {
+    let grad = iced::gradient::Linear::new(iced::Degrees(135.0))
+        .add_stop(0.0, shade(palette.accent, 0.20))
+        .add_stop(0.45, shade(palette.accent, 0.07))
+        .add_stop(1.0, rgb(3, 3, 6));
+    iced::Background::Gradient(grad.into())
 }
 
 impl Palette {
@@ -184,7 +216,7 @@ pub fn button_style(palette: Palette, variant: BtnVariant) -> impl Fn(&Theme, bu
             border: Border {
                 color: border_color,
                 width: 1.0,
-                radius: Radius::new(8.0),
+                radius: Radius::new(10.0),
             },
             shadow: iced::Shadow::default(),
         }
@@ -203,7 +235,7 @@ pub fn text_input_style(palette: Palette) -> impl Fn(&Theme, text_input::Status)
             border: Border {
                 color: border_color,
                 width: 1.0,
-                radius: Radius::new(10.0),
+                radius: Radius::new(12.0),
             },
             icon: TEXT_DIM,
             placeholder: TEXT_FAINT,
@@ -269,8 +301,8 @@ pub fn toggler_style(palette: Palette) -> impl Fn(&Theme, toggler::Status) -> to
 pub fn scrollable_style(palette: Palette) -> impl Fn(&Theme, scrollable::Status) -> scrollable::Style {
     move |_theme: &Theme, status: scrollable::Status| {
         let (scroller_color, rail_background) = match status {
-            scrollable::Status::Active => (rgb(48, 48, 54), None),
-            scrollable::Status::Hovered { .. } => (TEXT_DIM, Some(SURFACE_ALT.into())),
+            scrollable::Status::Active => (rgba(255, 255, 255, 0.16), None),
+            scrollable::Status::Hovered { .. } => (rgba(255, 255, 255, 0.34), Some(SURFACE_ALT.into())),
             scrollable::Status::Dragged { .. } => (palette.accent, Some(SURFACE_ALT.into())),
         };
         let rail = scrollable::Rail {

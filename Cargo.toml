@@ -1,6 +1,6 @@
 [package]
 name = "aether"
-version = "0.2.2"
+version = "0.2.3"
 edition = "2021"
 rust-version = "1.85"
 description = "AETHER — a high-performance native desktop music player (iced/wgpu) with a zero-dependency web server core."

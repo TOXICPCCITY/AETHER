@@ -2472,7 +2472,7 @@ impl Aether {
         let interval = if self.is_playing {
             Duration::from_millis(33)
         } else {
-            Duration::from_millis(250)
+            Duration::from_millis(500)
         };
         Subscription::batch(vec![
             iced::time::every(interval).map(Message::Tick),
@@ -2517,15 +2517,24 @@ impl Aether {
         ]
         .height(Fill);
 
-        let base: Element<Message> = column![
-            self.titlebar(palette),
-            content,
-            crate::ui::player_bar::view(self),
-        ]
+        let base: Element<Message> = container(
+            column![
+                self.titlebar(palette),
+                content,
+                crate::ui::player_bar::view(self),
+            ]
+            .height(Fill),
+        )
+        .width(Fill)
         .height(Fill)
+        .style(move |_t: &iced::Theme| container::Style {
+            background: Some(crate::ui::theme::app_background(palette)),
+            text_color: Some(TEXT),
+            ..Default::default()
+        })
         .into();
 
-        let mut layers: Vec<Element<Message>> = vec![base];
+                let mut layers: Vec<Element<Message>> = vec![base];
         if self.palette_open {
             layers.push(self.palette_overlay(palette));
         }

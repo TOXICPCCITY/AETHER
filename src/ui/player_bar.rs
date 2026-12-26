@@ -169,7 +169,7 @@ pub fn view<'a>(app: &Aether) -> Element<'a, Message> {
             .padding([10, 16]),
     )
     .style(|_t: &iced::Theme| container::Style {
-        background: Some(Color::from_rgba8(10, 10, 10, 0.92).into()),
+        background: Some(SURFACE.into()),
         border: iced::Border {
             color: BORDER,
             width: 1.0,

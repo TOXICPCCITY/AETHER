@@ -187,7 +187,7 @@ fn urlencode(s: &str) -> String {
 
 fn http_client() -> Result<reqwest::blocking::Client, String> {
     reqwest::blocking::Client::builder()
-        .timeout(std::time::Duration::from_secs(10))
+        .timeout(std::time::Duration::from_secs(6))
         .user_agent("AETHER/0.2 (native desktop music player)")
         .build()
         .map_err(|e| format!("cannot build HTTP client: {e}"))
@@ -212,23 +212,41 @@ fn piped_get_json(client: &reqwest::blocking::Client, path: &str) -> Result<serd
 
 /// Search songs. Preferred path is YouTube via `yt-dlp` (`ytsearch10:`),
 /// falling back to the Piped API. Blocking — call from a worker thread.
+fn shorten(s: &str, max: usize) -> String {
+    if s.chars().count() <= max {
+        s.to_string()
+    } else {
+        let cut: String = s.chars().take(max).collect();
+        format!("{cut}…")
+    }
+}
+
 pub fn search_online(query: &str) -> Result<Vec<OnlineTrack>, String> {
-    let mut notes: Vec<String> = Vec::new();
-    if yt_dlp_available() {
+    let have_ytdlp = yt_dlp_available();
+    if have_ytdlp {
         match search_ytdlp(query) {
             Ok(results) if !results.is_empty() => return Ok(results),
-            Ok(_) => notes.push("YouTube (yt-dlp) returned no results".to_string()),
-            Err(e) => notes.push(format!("yt-dlp search failed: {e}")),
+            Ok(_) => {
+                return Err("YouTube returned no results for that search.".to_string());
+            }
+            Err(e) => {
+                // Fall through to Piped; report the yt-dlp failure if that also fails.
+                return match search_piped(query) {
+                    Ok(results) => Ok(results),
+                    Err(_) => Err(format!(
+                        "YouTube search failed: {}",
+                        shorten(e.trim(), 150)
+                    )),
+                };
+            }
         }
-    } else {
-        notes.push(
-            "yt-dlp not found (checked PATH and common install folders). Install it —              Windows: `winget install yt-dlp.yt-dlp`, elsewhere: `pip install yt-dlp` —              then restart AETHER"
-                .to_string(),
-        );
     }
     match search_piped(query) {
         Ok(results) => Ok(results),
-        Err(e) => Err(format!("{} Piped fallback also failed: {e}", notes.join(" "))),
+        Err(_) => Err(
+            "No online source available: yt-dlp isn't installed and the Piped fallback              is unreachable. Install yt-dlp (`winget install yt-dlp.yt-dlp`), restart              AETHER, then search again."
+                .to_string(),
+        ),
     }
 }
 
@@ -246,7 +264,7 @@ fn search_ytdlp(query: &str) -> Result<Vec<OnlineTrack>, String> {
     if !output.success {
         let tail = String::from_utf8_lossy(&output.stderr);
         let tail = tail.lines().last().unwrap_or("yt-dlp search failed");
-        return Err(tail.to_string());
+        return Err(shorten(tail.trim(), 150));
     }
     let text = String::from_utf8_lossy(&output.stdout);
     let mut out = Vec::new();
@@ -300,13 +318,52 @@ fn search_ytdlp(query: &str) -> Result<Vec<OnlineTrack>, String> {
     Ok(out)
 }
 
+/// Query every Piped instance in parallel; first success wins. The public
+/// instances are flaky — sequential probing used to cost up to 3x the
+/// request timeout before failing.
+fn piped_search_json(path: &str) -> Result<serde_json::Value, String> {
+    let (tx, rx) = std::sync::mpsc::channel::<Result<serde_json::Value, String>>();
+    for base in PIPED_INSTANCES {
+        let tx = tx.clone();
+        let path = path.to_string();
+        std::thread::spawn(move || {
+            let result = (|| -> Result<serde_json::Value, String> {
+                let client = http_client()?;
+                let url = format!("{base}{path}");
+                let resp = client
+                    .get(&url)
+                    .header("Accept", "application/json")
+                    .send()
+                    .map_err(|e| format!("{base} unreachable"))?;
+                if !resp.status().is_success() {
+                    return Err(format!("{base} returned HTTP {}", resp.status()));
+                }
+                resp.json()
+                    .map_err(|e| format!("{base} returned unreadable JSON: {e}"))
+            })();
+            let _ = tx.send(result);
+        });
+    }
+    drop(tx);
+    let mut last_err = "all Piped instances failed".to_string();
+    let deadline = Instant::now() + Duration::from_secs(7);
+    while Instant::now() < deadline {
+        let remaining = deadline - Instant::now();
+        match rx.recv_timeout(remaining) {
+            Ok(Ok(v)) => return Ok(v),
+            Ok(Err(e)) => last_err = e,
+            Err(_) => break,
+        }
+    }
+    Err(last_err)
+}
+
 /// Search songs via Piped. Blocking — call from a worker thread.
 fn search_piped(query: &str) -> Result<Vec<OnlineTrack>, String> {
-    let client = http_client()?;
-    let body = piped_get_json(
-        &client,
-        &format!("/search?q={}&filter=music_songs", urlencode(query)),
-    )?;
+    let body = piped_search_json(&format!(
+        "/search?q={}&filter=music_songs",
+        urlencode(query)
+    ))?;
     let items = body
         .get("items")
         .and_then(|v| v.as_array())
