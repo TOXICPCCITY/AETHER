@@ -46,7 +46,7 @@ desktop = [
 # spectrum visualizer and interactive seekbar, `image` = album art decoding,
 # `tokio` = tokio executor so `Task::perform` futures run on a real runtime
 # (reqwest async + spawn_blocking for scans/downloads).
-iced = { version = "0.13.1", optional = true, features = ["canvas", "image", "tokio"] }
+iced = { version = "=0.13.1", optional = true, features = ["canvas", "image", "tokio"] }
 
 # Audio decoding (FLAC/MP3/AAC/OGG/Opus/WAV/ALAC/...) and output.
 symphonia = { version = "0.6", optional = true, features = ["all"] }

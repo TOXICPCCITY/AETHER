@@ -29,7 +29,7 @@ pub fn view<'a>(app: &Aether) -> Element<'a, Message> {
         let active = app.view == target;
         let variant = if active { BtnVariant::NavActive } else { BtnVariant::Nav };
         let content: Element<Message> = if collapsed {
-            text(glyph).size(16).style(move |_t: &iced::Theme| crate::ui::theme::txt(if active { TEXT } else { TEXT_DIM }))
+            text(glyph).size(16).style(move |_t: &iced::Theme| crate::ui::theme::txt(if active { TEXT } else { TEXT_DIM })).into()
         } else {
             row![
                 text(glyph).size(14).style(move |_t: &iced::Theme| crate::ui::theme::txt(if active { palette.accent } else { TEXT_DIM })).width(26),

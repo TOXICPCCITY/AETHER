@@ -423,7 +423,7 @@ where
                     if epoch != seen_epoch {
                         seen_epoch = epoch;
                         let mut sink = [0.0f32; 512];
-                        while consumer.pop_partial_slice(&mut sink) > 0 {}
+                        while consumer.pop_partial_slice(&mut sink).0.len() > 0 {}
                     }
                     let pos = shared.position_override.swap(i64::MIN, Ordering::SeqCst);
                     if pos != i64::MIN {
@@ -447,7 +447,7 @@ where
                     let playing = shared.playing.load(Ordering::Relaxed);
                     let mut filled_frames = 0usize;
                     if playing {
-                        let got = consumer.pop_partial_slice(&mut chunk[..samples]);
+                        let got = consumer.pop_partial_slice(&mut chunk[..samples]).0.len();
                         filled_frames = got / 2;
                         if got < samples {
                             for s in &mut chunk[got..samples] {
@@ -566,7 +566,7 @@ fn decode_loop(
         // Drain pending samples into the ring first.
         while !backlog.is_empty() && producer.slots() > 0 {
             let contiguous = backlog.make_contiguous();
-            let n = producer.push_partial_slice(contiguous);
+            let n = producer.push_partial_slice(contiguous).0.len();
             if n == 0 {
                 break;
             }
@@ -706,7 +706,7 @@ fn decode_loop(
                         let b = decode_block(&mut n.source, &mut scratch_b, sample_rate);
                         (a, b)
                     }
-                    _ => (0, 0),
+                    _ => (Ok(0), Ok(0)),
                 }
             };
             if let Err(e) = &a {
