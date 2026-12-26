@@ -134,6 +134,26 @@ jobs:
           path: Cargo.lock
           if-no-files-found: warn
 
+      - name: Publish Cargo.lock to cargo-lock branch
+        if: matrix.name == 'linux-x86_64'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -e
+          repo="${{ github.repository }}"
+          branch="cargo-lock"
+          default_sha=$(gh api "repos/$repo/git/ref/heads/main" --jq '.object.sha')
+          gh api -X POST "repos/$repo/git/refs" -f ref="refs/heads/$branch" -f sha="$default_sha" >/dev/null 2>&1 || true
+          base64 -w0 Cargo.lock > lock.b64
+          existing_sha=$(gh api "repos/$repo/contents/Cargo.lock?ref=$branch" --jq '.sha' 2>/dev/null || echo "")
+          if [ -n "$existing_sha" ]; then
+            gh api -X PUT "repos/$repo/contents/Cargo.lock" -f branch="$branch" -f message="Cargo.lock from run ${{ github.run_id }}" -F content=@lock.b64 -f sha="$existing_sha" >/dev/null
+          else
+            gh api -X PUT "repos/$repo/contents/Cargo.lock" -f branch="$branch" -f message="Cargo.lock from run ${{ github.run_id }}" -F content=@lock.b64 >/dev/null
+          fi
+          echo "Cargo.lock published to $branch"
+
   release:
     name: Publish GitHub release
     needs: build
