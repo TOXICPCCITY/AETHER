@@ -55,19 +55,19 @@ pub fn view<'a>(app: &Aether) -> Element<'a, Message> {
 
     // Preamp + bass + crossfade.
     col = col.push(slider_row(
-        "Preamp",
+        "Preamp".to_string(),
         format!("{:.1} dB", eq.preamp_db),
-        slider(-12.0..=12.0, eq.preamp_db, Message::EqPreampSet).width(Fill),
+        slider(-12.0..=12.0, eq.preamp_db, Message::EqPreampSet).width(Fill).into(),
     ));
     col = col.push(slider_row(
-        "Bass boost",
+        "Bass boost".to_string(),
         format!("{:.1} dB", eq.bass_boost_db),
-        slider(0.0..=12.0, eq.bass_boost_db, Message::EqBassSet).width(Fill),
+        slider(0.0..=12.0, eq.bass_boost_db, Message::EqBassSet).width(Fill).into(),
     ));
     col = col.push(slider_row(
-        "Crossfade",
+        "Crossfade".to_string(),
         format!("{:.0}s", app.crossfade_secs),
-        slider(0.0..=12.0, app.crossfade_secs, Message::CrossfadeSet).width(Fill),
+        slider(0.0..=12.0, app.crossfade_secs, Message::CrossfadeSet).width(Fill).into(),
     ));
 
     // Band sliders.
@@ -77,7 +77,7 @@ pub fn view<'a>(app: &Aether) -> Element<'a, Message> {
         bands = bands.push(slider_row(
             band_label(*freq),
             format!("{gain:+.1} dB"),
-            slider(-12.0..=12.0, gain, move |v| Message::EqGainSet(i, v)).width(Fill),
+            slider(-12.0..=12.0, gain, move |v| Message::EqGainSet(i, v)).width(Fill).into(),
         ));
     }
     col = col.push(container(bands).style(|_t: &iced::Theme| surface_container(12.0)).padding(16));
@@ -96,9 +96,9 @@ fn band_label(freq: f32) -> String {
     }
 }
 
-fn slider_row<'a>(label: &str, value: String, slider_el: Element<'a, Message>) -> Element<'a, Message> {
+fn slider_row<'a>(label: String, value: String, slider_el: Element<'a, Message>) -> Element<'a, Message> {
     row![
-        text(label.to_string()).size(13).style(|_t: &iced::Theme| crate::ui::theme::txt(TEXT_DIM)).width(Length::Fixed(90.0)),
+        text(label).size(13).style(|_t: &iced::Theme| crate::ui::theme::txt(TEXT_DIM)).width(Length::Fixed(90.0)),
         slider_el,
         text(value).size(13).style(|_t: &iced::Theme| crate::ui::theme::txt(TEXT)).width(Length::Fixed(70.0)),
     ]

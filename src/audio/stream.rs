@@ -223,7 +223,9 @@ impl DecodedSource {
                     }
                     self.scratch.clear();
                     decoded.copy_to_vec_interleaved(&mut self.scratch);
-                    self.append_stereo(&self.scratch, channels);
+                    let scratch = std::mem::take(&mut self.scratch);
+                    self.append_stereo(&scratch, channels);
+                    self.scratch = scratch;
                     return Ok(true);
                 }
                 Err(SymphError::DecodeError(_)) => continue,

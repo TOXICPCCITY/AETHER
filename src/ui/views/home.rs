@@ -8,7 +8,7 @@ use crate::ui::views::track_list::initials;
 use iced::widget::{button, column, container, mouse_area, row, scrollable, text, Image};
 use iced::{Element, Fill, Length};
 
-pub fn view<'a>(app: &Aether) -> Element<'a, Message> {
+pub fn view<'a>(app: &'a Aether) -> Element<'a, Message> {
     let palette = app.palette();
     let mut col = column![hero(app, palette)].spacing(18);
 
@@ -136,7 +136,7 @@ fn hero<'a>(app: &Aether, palette: Palette) -> Element<'a, Message> {
         .spacing(22)
         .padding(20),
     )
-    .style(|_t: &iced::Theme| container::Style {
+    .style(move |_t: &iced::Theme| container::Style {
         background: Some(SURFACE.into()),
         border: iced::Border {
             color: bordered_accent(palette),

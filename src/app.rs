@@ -1333,16 +1333,10 @@ impl Aether {
             }
             Message::WindowMinimize => match self.window_id {
                 Some(id) => window::minimize(id, true),
-                None => window::get_latest().and_then(|maybe| match maybe {
-                    Some(id) => window::minimize(id, true),
-                    None => Task::none(),
-                }),
+                None => window::get_latest().and_then(|id| window::minimize(id, true)),
             },
             Message::WindowMaximizeToggle => self.toggle_maximize_task(),
-            Message::WindowClose => window::get_latest().and_then(|maybe| match maybe {
-                Some(id) => window::close(id),
-                None => Task::none(),
-            }),
+            Message::WindowClose => window::get_latest().and_then(|id| window::close(id)),
             Message::MiniToggle => self.toggle_mini_task(),
             Message::ToggleSidebar => {
                 self.sidebar_collapsed = !self.sidebar_collapsed;
@@ -1997,10 +1991,9 @@ impl Aether {
         match self.window_id {
             Some(id) => window::toggle_maximize::<()>(id)
                 .then(|_| window::get_maximized(id).map(Message::MaximizedSet)),
-            None => window::get_latest().and_then(|maybe| match maybe {
-                Some(id) => window::toggle_maximize::<()>(id)
-                    .then(|_| window::get_maximized(id).map(Message::MaximizedSet)),
-                None => Task::none(),
+            None => window::get_latest().and_then(|id| {
+                window::toggle_maximize::<()>(id)
+                    .then(|_| window::get_maximized(id).map(Message::MaximizedSet))
             }),
         }
     }
@@ -2014,10 +2007,7 @@ impl Aether {
         };
         match self.window_id {
             Some(id) => window::resize(id, target),
-            None => window::get_latest().and_then(move |maybe| match maybe {
-                Some(id) => window::resize(id, target),
-                None => Task::none(),
-            }),
+            None => window::get_latest().and_then(move |id| window::resize(id, target)),
         }
     }
 
@@ -2265,7 +2255,7 @@ impl Aether {
                 Task::none()
             }
             MediaControlEvent::SetVolume(v) => {
-                self.volume = v.clamp(0.0, 1.0);
+                self.volume = v.clamp(0.0, 1.0) as f32;
                 self.muted = false;
                 if let Some(engine) = &self.engine {
                     engine.set_volume(self.volume);

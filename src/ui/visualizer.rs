@@ -38,7 +38,7 @@ impl<Message> canvas::Program<Message> for SpectrumVisualizer {
         let mut frame = canvas::Frame::new(_renderer, bounds.size());
         let count = self.bars.len().max(1);
         let gap = 3.0f32;
-        let bar_w = ((bounds.width - gap * (count as f32 - 1).max(0.0)) / count as f32).max(1.0);
+        let bar_w = ((bounds.width - gap * (count as f32 - 1.0).max(0.0)) / count as f32).max(1.0);
         for (i, &level) in self.bars.iter().enumerate() {
             let h = (level.clamp(0.0, 1.0) * bounds.height).max(2.0);
             let x = i as f32 * (bar_w + gap);
@@ -83,7 +83,7 @@ impl canvas::Program<crate::app::Message> for SeekBar {
         let count = self.bars.len().max(1);
         let gap = 2.0f32;
         if bounds.width > 10.0 {
-            let bar_w = ((bounds.width - gap * (count as f32 - 1).max(0.0)) / count as f32).max(1.0);
+            let bar_w = ((bounds.width - gap * (count as f32 - 1.0).max(0.0)) / count as f32).max(1.0);
             for (i, &level) in self.bars.iter().enumerate() {
                 let h = (level.clamp(0.0, 1.0) * bounds.height * 0.8).max(1.5);
                 let x = i as f32 * (bar_w + gap);

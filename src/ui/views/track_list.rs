@@ -81,9 +81,9 @@ fn track_row<'a>(
 
     let play_icon: &'static str = if is_current && app.is_playing { "❚❚" } else { "▶" };
     let number: Element<Message> = if is_current || is_selected {
-        text(play_icon).size(12).style(move |_t: &iced::Theme| crate::ui::theme::txt(title_color))
+        text(play_icon).size(12).style(move |_t: &iced::Theme| crate::ui::theme::txt(title_color)).into()
     } else {
-        text(format!("{}", pos + 1)).size(13).style(move |_t: &iced::Theme| crate::ui::theme::txt(dim))
+        text(format!("{}", pos + 1)).size(13).style(move |_t: &iced::Theme| crate::ui::theme::txt(dim)).into()
     };
 
     let cover: Element<Message> = match app.cover_handle_for(track) {
