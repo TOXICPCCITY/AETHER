@@ -168,6 +168,7 @@ jobs:
       - name: Create / update release
         uses: softprops/action-gh-release@v2
         with:
+          name: AETHER ${{ github.ref_name }}
           files: aether*.tar.gz
           generate_release_notes: true
           fail_on_unmatched_files: true
