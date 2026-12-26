@@ -73,7 +73,7 @@ pub fn view<'a>(app: &Aether) -> Element<'a, Message> {
             } else if is_dragging {
                 SURFACE_HOVER.into()
             } else {
-                Color::TRANSPARENT
+                Color::TRANSPARENT.into()
             }),
             border: iced::Border {
                 color: if is_dragging { palette.accent_dim } else { BORDER },

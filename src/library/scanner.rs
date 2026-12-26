@@ -86,9 +86,9 @@ fn read_one(path: &Path, cover_cache: &Path) -> Option<Track> {
 
     let mut track = Track::new_local(path.to_path_buf());
     if let Some(tag) = tag {
-        track.title = non_empty(tag.title(), stem_title);
-        track.artist = non_empty(tag.artist(), "Unknown Artist".to_string());
-        track.album = non_empty(tag.album(), parent_album);
+        track.title = non_empty(tag.title().as_deref(), stem_title);
+        track.artist = non_empty(tag.artist().as_deref(), "Unknown Artist".to_string());
+        track.album = non_empty(tag.album().as_deref(), parent_album);
         track.album_artist = tag
             .get_string(ItemKey::AlbumArtist)
             .map(|s| s.to_string())
@@ -104,10 +104,7 @@ fn read_one(path: &Path, cover_cache: &Path) -> Option<Track> {
             .get_string(ItemKey::ReplayGainTrackGain)
             .and_then(|s| s.trim().trim_end_matches("dB").trim().parse::<f32>().ok());
 
-        if let Some(pic) = tag
-            .get_picture_type(PictureType::CoverFront)
-            .or_else(|| tag.pictures().first())
-        {
+        if let Some(pic) = tag.pictures().first() {
             track.cover_path = cache_cover(pic.data(), cover_cache);
         }
     } else {

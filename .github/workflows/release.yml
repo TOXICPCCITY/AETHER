@@ -1,0 +1,174 @@
+name: Release
+
+# Builds the AETHER desktop player (and the web-only binary) for Linux,
+# Windows and macOS, and publishes them as GitHub Release assets.
+#
+# * Push a tag like `v0.2.0`  -> builds + creates/updates the GitHub release.
+# * Tag with `-rc` suffix    -> builds and uploads artifacts only (test builds).
+# * Workflow dispatch        -> builds and uploads artifacts only.
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+  issues: write
+
+jobs:
+  build:
+    name: Build (${{ matrix.name }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            target: x86_64-unknown-linux-gnu
+            name: linux-x86_64
+            binary: aether
+            features: ""
+            archive: aether-v0.2.0-x86_64-unknown-linux-gnu.tar.gz
+          - os: ubuntu-latest
+            target: x86_64-unknown-linux-gnu
+            name: linux-x86_64-web
+            binary: aether
+            features: "--no-default-features"
+            archive: aether-web-v0.2.0-x86_64-unknown-linux-gnu.tar.gz
+          - os: windows-latest
+            target: x86_64-pc-windows-msvc
+            name: windows-x86_64
+            binary: aether.exe
+            features: ""
+            archive: aether-v0.2.0-x86_64-pc-windows-msvc.tar.gz
+          - os: macos-latest
+            target: aarch64-apple-darwin
+            name: macos-arm64
+            binary: aether
+            features: ""
+            archive: aether-v0.2.0-aarch64-apple-darwin.tar.gz
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+
+      - name: Install Linux build dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libasound2-dev libwayland-dev libxkbcommon-dev libdbus-1-dev pkg-config
+
+      - name: Cache Rust build
+        uses: Swatinem/rust-cache@v2
+        with:
+          key: ${{ matrix.name }}
+
+      - name: Build (release)
+        shell: bash
+        env:
+          CARGO_TERM_COLOR: never
+        run: |
+          set -o pipefail
+          cargo build --release --target ${{ matrix.target }} ${{ matrix.features }} 2>&1 | tee "${{ runner.temp }}/build.log"
+
+      # On failure, open an issue containing the compiler errors so they can
+      # be read back via the API (the raw step-log host is not always reachable).
+      - name: Publish build log
+        if: failure()
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          log="${{ runner.temp }}/build.log"
+          {
+            echo "## Build failure — ${{ matrix.name }} (run ${{ github.run_id }}, attempt ${{ github.run_attempt }})"
+            echo
+            echo '```text'
+            if [ -f "$log" ]; then
+              sed 's/\x1b\[[0-9;]*m//g' "$log" > "$log.clean"
+              echo "== error summary =="
+              grep -E "^error" "$log.clean" | head -n 80
+              echo
+              echo "== errors in detail =="
+              awk '/^error(\[|:)/{p=1} p' "$log.clean" | head -n 500
+            else
+              echo "no build log captured"
+            fi
+            echo '```'
+          } > issue-body.md
+          gh issue create --repo "${{ github.repository }}" \
+            --title "CI build failed: ${{ matrix.name }} (run ${{ github.run_id }})" \
+            --body-file issue-body.md || true
+
+      - name: Package artifact
+        shell: bash
+        run: |
+          stage="stage-${{ matrix.name }}"
+          mkdir -p "$stage"
+          cp "target/${{ matrix.target }}/release/${{ matrix.binary }}" "$stage/"
+          cp README.md "$stage/" || true
+          tar -czf "${{ matrix.archive }}" -C "$stage" .
+
+      - name: Upload build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.archive }}
+          path: ${{ matrix.archive }}
+          if-no-files-found: error
+
+      # Capture the resolved lockfile from the first Linux build so it can be
+      # committed back for reproducible builds.
+      - name: Upload Cargo.lock
+        if: matrix.name == 'linux-x86_64'
+        uses: actions/upload-artifact@v4
+        with:
+          name: Cargo.lock
+          path: Cargo.lock
+          if-no-files-found: warn
+
+      - name: Publish Cargo.lock to cargo-lock branch
+        if: matrix.name == 'linux-x86_64'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -e
+          repo="${{ github.repository }}"
+          branch="cargo-lock"
+          default_sha=$(gh api "repos/$repo/git/ref/heads/main" --jq '.object.sha')
+          gh api -X POST "repos/$repo/git/refs" -f ref="refs/heads/$branch" -f sha="$default_sha" >/dev/null 2>&1 || true
+          base64 -w0 Cargo.lock > lock.b64
+          existing_sha=$(gh api "repos/$repo/contents/Cargo.lock?ref=$branch" --jq '.sha' 2>/dev/null || echo "")
+          if [ -n "$existing_sha" ]; then
+            gh api -X PUT "repos/$repo/contents/Cargo.lock" -f branch="$branch" -f message="Cargo.lock from run ${{ github.run_id }}" -F content=@lock.b64 -f sha="$existing_sha" >/dev/null
+          else
+            gh api -X PUT "repos/$repo/contents/Cargo.lock" -f branch="$branch" -f message="Cargo.lock from run ${{ github.run_id }}" -F content=@lock.b64 >/dev/null
+          fi
+          echo "Cargo.lock published to $branch"
+
+  release:
+    name: Publish GitHub release
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/v') && !contains(github.ref, '-rc')
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download all artifacts
+        uses: actions/download-artifact@v4
+        with:
+          merge-multiple: true
+
+      - name: Create / update release
+        uses: softprops/action-gh-release@v2
+        with:
+          name: AETHER ${{ github.ref_name }}
+          files: aether*.tar.gz
+          generate_release_notes: true
+          fail_on_unmatched_files: true

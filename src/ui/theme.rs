@@ -3,17 +3,27 @@
 
 use iced::border::Radius;
 use iced::widget::{button, container, text_input};
-use iced::{Border, Color, Theme};
+pub use iced::Color;
+use iced::{Border, Theme};
 
-pub const BG: Color = Color::from_rgb8(0, 0, 0);
-pub const SURFACE: Color = Color::from_rgb8(10, 10, 10);
-pub const SURFACE_ALT: Color = Color::from_rgb8(18, 18, 18);
-pub const SURFACE_HOVER: Color = Color::from_rgb8(26, 26, 26);
-pub const BORDER: Color = Color::from_rgb8(31, 31, 31);
-pub const TEXT: Color = Color::from_rgb8(255, 255, 255);
-pub const TEXT_DIM: Color = Color::from_rgb8(142, 142, 147);
-pub const TEXT_FAINT: Color = Color::from_rgb8(99, 99, 104);
-pub const DANGER: Color = Color::from_rgb8(250, 77, 77);
+const fn rgb(r: u8, g: u8, b: u8) -> Color {
+    Color {
+        r: r as f32 / 255.0,
+        g: g as f32 / 255.0,
+        b: b as f32 / 255.0,
+        a: 1.0,
+    }
+}
+
+pub const BG: Color = rgb(0, 0, 0);
+pub const SURFACE: Color = rgb(10, 10, 10);
+pub const SURFACE_ALT: Color = rgb(18, 18, 18);
+pub const SURFACE_HOVER: Color = rgb(26, 26, 26);
+pub const BORDER: Color = rgb(31, 31, 31);
+pub const TEXT: Color = rgb(255, 255, 255);
+pub const TEXT_DIM: Color = rgb(142, 142, 147);
+pub const TEXT_FAINT: Color = rgb(99, 99, 104);
+pub const DANGER: Color = rgb(250, 77, 77);
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Palette {

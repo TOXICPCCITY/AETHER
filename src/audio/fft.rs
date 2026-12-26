@@ -73,7 +73,7 @@ impl SpectrumAnalyzer {
     fn update_bars(&mut self, spectrum: &[Complex<f32>]) {
         // Log-spaced mapping: bin edges from ~25 Hz to Nyquist over the bars.
         let nyquist_bins = (FFT_SIZE / 2) as f32;
-        let min_freq_ratio = 25.0 / 22050.0;
+        let min_freq_ratio: f32 = 25.0 / 22050.0;
         for bar in 0..BAR_COUNT {
             let t0 = bar as f32 / BAR_COUNT as f32;
             let t1 = (bar + 1) as f32 / BAR_COUNT as f32;

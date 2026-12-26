@@ -17,7 +17,7 @@ use crate::library::db::LibraryDb;
 use crate::library::model::{format_time, hash_str, Playlist, Track, TrackSource};
 use crate::library::scanner;
 use crate::library::search::LibrarySearch;
-use crate::ui::theme::{Palette, BORDER, SURFACE, SURFACE_ALT, TEXT, TEXT_DIM, TEXT_FAINT};
+use crate::ui::theme::{alt_container, Palette, BORDER, Color, SURFACE, SURFACE_ALT, TEXT, TEXT_DIM, TEXT_FAINT};
 use crate::Config;
 use iced::event::{self, Event};
 use iced::keyboard::{self, key};
@@ -344,7 +344,6 @@ pub struct Aether {
 
 pub fn run(cfg: Config) -> iced::Result {
     iced::application("AETHER", Aether::update, Aether::view)
-        .run_with(move || Aether::boot(cfg))
         .window(window::Settings {
             size: Size::new(1380.0, 860.0),
             min_size: Some(Size::new(720.0, 480.0)),
@@ -354,7 +353,7 @@ pub fn run(cfg: Config) -> iced::Result {
         .theme(|_| Theme::Dark)
         .subscription(Aether::subscription)
         .antialiasing(true)
-        .run()
+        .run_with(move || Aether::boot(cfg))
 }
 
 fn now_ms() -> i64 {
@@ -1334,16 +1333,10 @@ impl Aether {
             }
             Message::WindowMinimize => match self.window_id {
                 Some(id) => window::minimize(id, true),
-                None => window::get_latest().and_then(|maybe| match maybe {
-                    Some(id) => window::minimize(id, true),
-                    None => Task::none(),
-                }),
+                None => window::get_latest().and_then(|id| window::minimize(id, true)),
             },
             Message::WindowMaximizeToggle => self.toggle_maximize_task(),
-            Message::WindowClose => window::get_latest().and_then(|maybe| match maybe {
-                Some(id) => window::close(id),
-                None => Task::none(),
-            }),
+            Message::WindowClose => window::get_latest().and_then(|id| window::close(id)),
             Message::MiniToggle => self.toggle_mini_task(),
             Message::ToggleSidebar => {
                 self.sidebar_collapsed = !self.sidebar_collapsed;
@@ -1419,7 +1412,7 @@ impl Aether {
                 Task::none()
             }
             Message::VolumeChanged(v) => {
-                self.volume = v.clamp(0.0, 1.0);
+                self.volume = v.clamp(0.0, 1.0) as f32;
                 if self.volume > 0.0 {
                     self.muted = false;
                 }
@@ -1996,12 +1989,11 @@ impl Aether {
 
     fn toggle_maximize_task(&mut self) -> Task<Message> {
         match self.window_id {
-            Some(id) => window::toggle_maximize(id)
-                .and_then(|_| window::get_maximized(id).map(Message::MaximizedSet)),
-            None => window::get_latest().and_then(|maybe| match maybe {
-                Some(id) => window::toggle_maximize(id)
-                    .and_then(|_| window::get_maximized(id).map(Message::MaximizedSet)),
-                None => Task::none(),
+            Some(id) => window::toggle_maximize::<()>(id)
+                .then(move |_| window::get_maximized(id).map(Message::MaximizedSet)),
+            None => window::get_latest().and_then(|id| {
+                window::toggle_maximize::<()>(id)
+                    .then(move |_| window::get_maximized(id).map(Message::MaximizedSet))
             }),
         }
     }
@@ -2015,10 +2007,7 @@ impl Aether {
         };
         match self.window_id {
             Some(id) => window::resize(id, target),
-            None => window::get_latest().and_then(move |maybe| match maybe {
-                Some(id) => window::resize(id, target),
-                None => Task::none(),
-            }),
+            None => window::get_latest().and_then(move |id| window::resize(id, target)),
         }
     }
 
@@ -2266,7 +2255,7 @@ impl Aether {
                 Task::none()
             }
             MediaControlEvent::SetVolume(v) => {
-                self.volume = v.clamp(0.0, 1.0);
+                self.volume = v.clamp(0.0, 1.0) as f32;
                 self.muted = false;
                 if let Some(engine) = &self.engine {
                     engine.set_volume(self.volume);
@@ -2614,7 +2603,7 @@ impl Aether {
                 .width(Fill)
                 .height(Fill)
                 .style(|_t: &iced::Theme| container::Style {
-                    background: Some(iced::Color::from_rgba8(0, 0, 0, 160).into()),
+                    background: Some(iced::Color { r: 0.0, g: 0.0, b: 0.0, a: 0.63 }.into()),
                     ..Default::default()
                 }),
         )

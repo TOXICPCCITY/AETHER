@@ -17,6 +17,7 @@ pub fn view<'a>(app: &Aether, list_id: &ListId) -> Element<'a, Message> {
         ListId::Library => simple_header(app, palette, "Local Library", format!("{} songs", indices.len()), ListId::Library),
         ListId::Search => simple_header(app, palette, "Search results", format!("{} songs", indices.len()), ListId::Search),
         ListId::Recent => simple_header(app, palette, "Recently played", format!("{} songs", indices.len()), ListId::Recent),
+        ListId::All => simple_header(app, palette, "All Songs", format!("{} songs", indices.len()), ListId::All),
     };
 
     let body: Element<Message> = if indices.is_empty() {

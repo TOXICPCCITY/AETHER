@@ -163,7 +163,7 @@ pub fn view<'a>(app: &Aether) -> Element<'a, Message> {
 
 fn section<'a>(name: &str, palette: Palette) -> Element<'a, Message> {
     let _ = palette;
-    text(name.to_string()).size(17).style(|_t: &iced::Theme| crate::ui::theme::txt(TEXT))
+    text(name.to_string()).size(17).style(|_t: &iced::Theme| crate::ui::theme::txt(TEXT)).into()
 }
 
 fn provider_chip<'a>(app: &Aether, palette: Palette, provider: &str) -> Element<'a, Message> {
