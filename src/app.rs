@@ -1990,10 +1990,10 @@ impl Aether {
     fn toggle_maximize_task(&mut self) -> Task<Message> {
         match self.window_id {
             Some(id) => window::toggle_maximize::<()>(id)
-                .then(|_| window::get_maximized(id).map(Message::MaximizedSet)),
+                .then(move |_| window::get_maximized(id).map(Message::MaximizedSet)),
             None => window::get_latest().and_then(|id| {
                 window::toggle_maximize::<()>(id)
-                    .then(|_| window::get_maximized(id).map(Message::MaximizedSet))
+                    .then(move |_| window::get_maximized(id).map(Message::MaximizedSet))
             }),
         }
     }

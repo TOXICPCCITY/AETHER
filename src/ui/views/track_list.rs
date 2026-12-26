@@ -81,9 +81,9 @@ fn track_row<'a>(
 
     let play_icon: &'static str = if is_current && app.is_playing { "❚❚" } else { "▶" };
     let number: Element<Message> = if is_current || is_selected {
-        text(play_icon).size(12).style(move |_t: &iced::Theme| crate::ui::theme::txt(title_color)).into()
+        text(play_icon).size(12).style(move |_t: &iced::Theme| crate::ui::theme::txt(title_color)).width(28).into()
     } else {
-        text(format!("{}", pos + 1)).size(13).style(move |_t: &iced::Theme| crate::ui::theme::txt(dim)).into()
+        text(format!("{}", pos + 1)).size(13).style(move |_t: &iced::Theme| crate::ui::theme::txt(dim)).width(28).into()
     };
 
     let cover: Element<Message> = match app.cover_handle_for(track) {
@@ -105,7 +105,7 @@ fn track_row<'a>(
     let like_color = if track.favorite { palette.accent } else { TEXT_DIM };
 
     let row_el = row![
-        number.width(28),
+        number,
         cover,
         column![
             text(track.title.clone()).size(14).style(move |_t: &iced::Theme| crate::ui::theme::txt(title_color)),
