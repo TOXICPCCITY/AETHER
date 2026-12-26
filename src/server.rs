@@ -3,7 +3,7 @@
 use crate::http::{Body, Request, Response};
 use crate::json::Json;
 use crate::lang;
-use crate::library::{self, Album, Library, Track};
+use crate::web_web_library::{self, Album, Library, Track};
 use crate::util;
 use crate::Config;
 use std::collections::HashMap;
@@ -133,14 +133,14 @@ impl State {
         let previous = { self.library.lock().unwrap().clone() };
 
         let handle = std::thread::spawn(move || {
-            let result = library::scan(&roots, &data_dir, Some(&previous));
+            let result = web_library::scan(&roots, &data_dir, Some(&previous));
             let files = result.files;
             let changed = result.changed;
             let errors = result.errors;
             let elapsed = result.elapsed_ms;
             let overrides = user_arc.lock().unwrap().overrides.clone();
             let mut scanned_library = result.library;
-            library::apply_overrides(&mut scanned_library, &overrides);
+            web_library::apply_overrides(&mut scanned_library, &overrides);
             let _ = scanned_library.save(&db_path);
             {
                 let mut lib = lib_arc.lock().unwrap();
@@ -212,8 +212,8 @@ impl State {
             ("GET", ["stream", id]) => self.api_stream(id, req),
             ("GET", ["cover", id]) => self.api_cover(id),
             ("GET", ["facets"]) => self.api_facets(),
-            ("GET", ["languages"]) => Response::json(&Json::Arr(library::language_options())),
-            ("GET", ["regions"]) => Response::json(&Json::Arr(library::region_options())),
+            ("GET", ["languages"]) => Response::json(&Json::Arr(web_library::language_options())),
+            ("GET", ["regions"]) => Response::json(&Json::Arr(web_library::region_options())),
             ("GET", ["search"]) => self.api_search(req),
             ("GET", ["recents"]) => self.api_recents(),
             ("GET", ["settings"]) => Response::json(&self.user.lock().unwrap().settings),
@@ -263,8 +263,8 @@ impl State {
             "server": crate::jobject!{
                 "started_ms": Json::Num(self.started_ms as f64),
                 "version": Json::str(env!("CARGO_PKG_VERSION")),
-                "languages": Json::Arr(library::language_options()),
-                "regions": Json::Arr(library::region_options())
+                "languages": Json::Arr(web_library::language_options()),
+                "regions": Json::Arr(web_library::region_options())
             }
         };
         Response::json(&payload)
@@ -354,7 +354,7 @@ impl State {
         {
             let mut lib = self.library.lock().unwrap();
             let overrides = self.user.lock().unwrap().overrides.clone();
-            library::apply_overrides(&mut lib, &overrides);
+            web_library::apply_overrides(&mut lib, &overrides);
         }
         self.save_user();
         self.save_library();
@@ -460,7 +460,7 @@ impl State {
             "duration": Json::str(util::human_duration(a.duration_ms)),
             "track_count": Json::Num(a.track_count as f64),
             "cover_url": Json::str(format!("/api/cover/{}", a.id)),
-            "accent": Json::str(library::album_accent(&a.id)),
+            "accent": Json::str(web_library::album_accent(&a.id)),
             "favorite": Json::Bool(favs > 0),
             "favorite_tracks": Json::Num(favs as f64),
             "play_count": Json::Num(plays as f64),
@@ -659,7 +659,7 @@ impl State {
                 id: id.clone(),
                 name,
                 track_ids,
-                accent: library::album_accent(&id),
+                accent: web_library::album_accent(&id),
                 created_ms: util::now_millis(),
             });
         }

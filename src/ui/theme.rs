@@ -1,0 +1,207 @@
+//! AETHER design system: pitch-black OLED canvas, obsidian surfaces, 1px
+//! borders, and a dynamic accent extracted from the playing cover art.
+
+use iced::border::Radius;
+use iced::widget::{button, container, text_input};
+use iced::{Border, Color, Theme};
+
+pub const BG: Color = Color::from_rgb8(0, 0, 0);
+pub const SURFACE: Color = Color::from_rgb8(10, 10, 10);
+pub const SURFACE_ALT: Color = Color::from_rgb8(18, 18, 18);
+pub const SURFACE_HOVER: Color = Color::from_rgb8(26, 26, 26);
+pub const BORDER: Color = Color::from_rgb8(31, 31, 31);
+pub const TEXT: Color = Color::from_rgb8(255, 255, 255);
+pub const TEXT_DIM: Color = Color::from_rgb8(142, 142, 147);
+pub const TEXT_FAINT: Color = Color::from_rgb8(99, 99, 104);
+pub const DANGER: Color = Color::from_rgb8(250, 77, 77);
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Palette {
+    pub accent: Color,
+    pub accent_dim: Color,
+}
+
+impl Default for Palette {
+    fn default() -> Self {
+        Palette {
+            accent: Color::from_rgb8(210, 210, 215),
+            accent_dim: Color::from_rgb8(90, 90, 96),
+        }
+    }
+}
+
+impl Palette {
+    /// Build a palette from the cover's average colour, muted toward grey so
+    /// it stays refined on black. `monochrome` forces a pure grey accent.
+    pub fn from_cover(avg_rgb: Option<[f32; 3]>, monochrome: bool) -> Palette {
+        if monochrome {
+            return Palette::default();
+        }
+        let Some([r, g, b]) = avg_rgb else {
+            return Palette::default();
+        };
+        let luminance = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+        // Muted accent: 55% original colour, 45% grey at the same luminance,
+        // with luminance clamped into a tasteful band on black.
+        let lum = luminance.clamp(0.32, 0.78);
+        let mix = |c: f32| (c * 0.55 + lum * 0.45).clamp(0.0, 1.0);
+        let (ar, ag, ab) = (mix(r), mix(g), mix(b));
+        Palette {
+            accent: Color { r: ar, g: ag, b: ab, a: 1.0 },
+            accent_dim: Color {
+                r: ar * 0.55,
+                g: ag * 0.55,
+                b: ab * 0.55,
+                a: 1.0,
+            },
+        }
+    }
+
+    pub fn accent_text_on(self) -> Color {
+        // Accent is mid-tone by design: black text reads best on it.
+        Color::BLACK
+    }
+}
+
+/// Average colour of an image (downscaled to 24x24). `None` on decode error.
+pub fn average_color(bytes: &[u8]) -> Option<[f32; 3]> {
+    let img = image::load_from_memory(bytes).ok()?;
+    let small = img.thumbnail(24, 24).to_rgb8();
+    let raw = small.as_raw();
+    if raw.is_empty() {
+        return None;
+    }
+    let (mut r, mut g, mut b) = (0u64, 0u64, 0u64);
+    for px in raw.chunks_exact(3) {
+        r += u64::from(px[0]);
+        g += u64::from(px[1]);
+        b += u64::from(px[2]);
+    }
+    let n = (raw.len() / 3) as u64;
+    Some([
+        (r / n) as f32 / 255.0,
+        (g / n) as f32 / 255.0,
+        (b / n) as f32 / 255.0,
+    ])
+}
+
+pub fn surface_container(radius: f32) -> container::Style {
+    container::Style {
+        background: Some(SURFACE.into()),
+        text_color: Some(TEXT),
+        border: Border {
+            color: BORDER,
+            width: 1.0,
+            radius: Radius::new(radius),
+        },
+        ..Default::default()
+    }
+}
+
+pub fn alt_container(radius: f32) -> container::Style {
+    container::Style {
+        background: Some(SURFACE_ALT.into()),
+        text_color: Some(TEXT),
+        border: Border {
+            color: BORDER,
+            width: 1.0,
+            radius: Radius::new(radius),
+        },
+        ..Default::default()
+    }
+}
+
+pub fn flat_container() -> container::Style {
+    container::Style {
+        background: Some(BG.into()),
+        text_color: Some(TEXT),
+        ..Default::default()
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BtnVariant {
+    /// Sidebar navigation (active = accent).
+    Nav,
+    NavActive,
+    /// Small icon/ghost button.
+    Icon,
+    IconActive,
+    /// Primary play button (accent background, dark glyph).
+    Primary,
+    /// Danger (close button hover, destructive actions).
+    Danger,
+    /// Menu-ish plain button.
+    Plain,
+    PlainActive,
+}
+
+pub fn button_style(palette: Palette, variant: BtnVariant) -> impl Fn(&Theme, button::Status) -> button::Style {
+    move |_theme: &Theme, status: button::Status| {
+        let (bg, fg, border_color) = match variant {
+            BtnVariant::Nav => match status {
+                button::Status::Hovered => (SURFACE_HOVER, TEXT, BORDER),
+                button::Status::Pressed => (SURFACE, TEXT_DIM, BORDER),
+                _ => (Color::TRANSPARENT, TEXT_DIM, Color::TRANSPARENT),
+            },
+            BtnVariant::NavActive => (SURFACE_ALT, TEXT, BORDER),
+            BtnVariant::Icon => match status {
+                button::Status::Hovered => (SURFACE_HOVER, TEXT, BORDER),
+                button::Status::Pressed => (SURFACE_ALT, TEXT, BORDER),
+                _ => (Color::TRANSPARENT, TEXT_DIM, Color::TRANSPARENT),
+            },
+            BtnVariant::IconActive => (SURFACE_ALT, palette.accent, BORDER),
+            BtnVariant::Primary => match status {
+                button::Status::Hovered => (palette.accent, Color::WHITE, Color::TRANSPARENT),
+                button::Status::Pressed => (palette.accent_dim, palette.accent_text_on(), Color::TRANSPARENT),
+                _ => (palette.accent, palette.accent_text_on(), Color::TRANSPARENT),
+            },
+            BtnVariant::Danger => match status {
+                button::Status::Hovered => (DANGER, Color::WHITE, Color::TRANSPARENT),
+                button::Status::Disabled => (Color::TRANSPARENT, TEXT_FAINT, Color::TRANSPARENT),
+                _ => (Color::TRANSPARENT, TEXT_DIM, Color::TRANSPARENT),
+            },
+            BtnVariant::Plain => match status {
+                button::Status::Hovered => (SURFACE_HOVER, TEXT, BORDER),
+                button::Status::Pressed => (SURFACE_ALT, TEXT, BORDER),
+                _ => (SURFACE_ALT, TEXT, BORDER),
+            },
+            BtnVariant::PlainActive => (palette.accent, palette.accent_text_on(), Color::TRANSPARENT),
+        };
+        button::Style {
+            background: if bg.a > 0.0 { Some(bg.into()) } else { None },
+            text_color: fg,
+            border: Border {
+                color: border_color,
+                width: 1.0,
+                radius: Radius::new(8.0),
+            },
+            shadow: iced::Shadow::default(),
+        }
+    }
+}
+
+pub fn text_input_style() -> impl Fn(&Theme, text_input::Status) -> text_input::Style {
+    |_theme: &Theme, _status: text_input::Status| text_input::Style {
+        background: iced::Background::Color(SURFACE_ALT),
+        border: Border {
+            color: BORDER,
+            width: 1.0,
+            radius: Radius::new(10.0),
+        },
+        icon: TEXT_DIM,
+        placeholder: TEXT_FAINT,
+        value: TEXT,
+        selection: Color::from_rgba8(120, 120, 130, 0.4),
+    }
+}
+
+pub fn with_alpha(c: Color, a: f32) -> Color {
+    Color { a, ..c }
+}
+
+/// Wrap a colour as an iced `text::Style` (0.13 text styles are structs, not
+/// bare colours): `.style(|_t| txt(TEXT_DIM))`.
+pub fn txt(c: Color) -> iced::widget::text::Style {
+    iced::widget::text::Style { color: Some(c) }
+}

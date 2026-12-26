@@ -2,9 +2,62 @@
 
 **Made for gamers. Did for gamers.**
 
-AETHER is a glassy-black, gamer-first music player with a dependency-free Rust core. It indexes a whole music catalogue—not just one artist or one language—and presents it as a fast, colourful command center.
+AETHER is a glassy-black, gamer-first music player. It now ships as two
+front-ends over one Rust core:
 
-## Run it
+- **Native desktop player** (default): a pure-Rust `iced`/wgpu app — zero
+  Electron, zero WebView — with a lock-free real-time audio engine
+  (symphonia decoding + cpal output + rtrb ring buffer), a 10-band parametric
+  EQ, gapless/crossfade playback, a live FFT visualizer, synced lyrics,
+  Discord Rich Presence, OS media keys (SMTC/MPRIS), and ad-free online
+  streaming via `yt-dlp` / Piped.
+- **Web player**: the original dependency-free Rust HTTP server + JSON API
+  serving the client in `web/`.
+
+## Desktop player
+
+```bash
+cargo run --release                 # native desktop app
+cargo run --release -- --library ~/Music
+```
+
+Add music folders in **Settings** (or pass `--library` repeatedly); AETHER
+scans them in parallel, extracts tags/cover art, and indexes everything in a
+SQLite database under your data dir (`$XDG_DATA_HOME/aether` or
+`~/.local/share/aether`). Cover thumbnails and streamed audio are cached
+under your cache dir.
+
+Highlights:
+
+- **Audio**: FLAC/MP3/AAC/OGG/Opus/WAV/ALAC via symphonia on a dedicated
+  decode thread; cpal callback does DSP (10-band peaking EQ, bass shelf,
+  preamp, ReplayGain normalize) with zero allocations.
+- **Playback**: gapless track promotion, 0–12 s equal-power crossfade,
+  shuffle/repeat, seekable streaming downloads (no ads, ever).
+- **UI**: pitch-black OLED theme with a cover-derived accent (or pure
+  monochrome), frameless window, collapsible sidebar, virtualized track
+  lists (50k+ tracks), right-panel queue (drag to reorder) + synced karaoke
+  lyrics (local `.lrc` or LRCLIB), command palette (`Ctrl+K`), mini-player.
+- **Keys**: `Space` play/pause, `Ctrl+K` palette, `Ctrl+←/→` seek ±10 s,
+  `↑/↓` + `Enter` list navigation, `M` mute, `F` like. OS media keys work
+  via SMTC/MPRIS; Discord RPC needs your own application ID (Settings →
+  Integrations; upload a `cover` asset in the Discord developer portal).
+
+Build deps on Linux: a C compiler plus ALSA development headers
+(e.g. `libasound2-dev` on Debian/Ubuntu) for cpal, and
+`libwayland-dev`/`libxkbcommon-dev` may be needed by windowing crates.
+Install `yt-dlp` for the highest-quality online playback path (Piped
+direct-download fallback works without it).
+
+The web-only binary (no desktop deps) still builds with:
+
+```bash
+cargo run --release --no-default-features -- serve
+```
+
+## Web player (original)
+
+Run it
 
 ```bash
 cargo build
