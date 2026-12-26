@@ -73,6 +73,8 @@ jobs:
 
       - name: Build (release)
         shell: bash
+        env:
+          CARGO_TERM_COLOR: never
         run: |
           set -o pipefail
           cargo build --release --target ${{ matrix.target }} ${{ matrix.features }} 2>&1 | tee "${{ runner.temp }}/build.log"
@@ -91,9 +93,12 @@ jobs:
             echo
             echo '```text'
             if [ -f "$log" ]; then
-              awk '/^error(\[|:)/{p=1} p' "$log" | head -n 350
-              echo "... (tail of log) ..."
-              tail -n 60 "$log"
+              sed 's/\x1b\[[0-9;]*m//g' "$log" > "$log.clean"
+              echo "== error summary =="
+              grep -E "^error" "$log.clean" | head -n 80
+              echo
+              echo "== errors in detail =="
+              awk '/^error(\[|:)/{p=1} p' "$log.clean" | head -n 500
             else
               echo "no build log captured"
             fi
