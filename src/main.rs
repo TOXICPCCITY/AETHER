@@ -8,6 +8,9 @@
 //!
 //! Build the web-only binary with `cargo build --no-default-features`.
 
+// GUI subsystem on Windows: no console window behind the app.
+#![cfg_attr(target_os = "windows", windows_subsystem = "windows")]
+
 mod http;
 mod json;
 mod lang;
@@ -87,7 +90,11 @@ impl Config {
             if cwd_lib.is_dir() {
                 library_dirs.push(cwd_lib);
             }
-            if let Some(home) = std::env::var_os("HOME") {
+            #[cfg(windows)]
+            let home_var = std::env::var_os("USERPROFILE");
+            #[cfg(not(windows))]
+            let home_var = std::env::var_os("HOME");
+            if let Some(home) = home_var {
                 let music = PathBuf::from(&home).join("Music");
                 if music.is_dir() {
                     library_dirs.push(music);

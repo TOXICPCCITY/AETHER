@@ -35,7 +35,7 @@ impl LibrarySearch {
             if field.is_empty() {
                 continue;
             }
-            if let Some((score, _)) = self.matcher.fuzzy_indices(field, q) {
+            if let Some(score) = self.matcher.fuzzy_match(field, q) {
                 let weighted = score * weight;
                 best = Some(match best {
                     Some(b) => b.max(weighted),
@@ -68,6 +68,6 @@ impl LibrarySearch {
         if q.is_empty() {
             return Some(0);
         }
-        self.matcher.fuzzy_indices(label, q).map(|(s, _)| s)
+        self.matcher.fuzzy_match(label, q)
     }
 }

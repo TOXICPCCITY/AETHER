@@ -22,13 +22,13 @@ pub fn view<'a>(app: &Aether) -> Element<'a, Message> {
     // Toggles row.
     col = col.push(
         row![
-            toggler(eq.enabled)
+            toggler(eq.enabled).style(crate::ui::theme::toggler_style(palette))
                 .label("EQ enabled")
                 .on_toggle(Message::EqEnabledSet),
-            toggler(eq.replay_gain)
+            toggler(eq.replay_gain).style(crate::ui::theme::toggler_style(palette))
                 .label("ReplayGain normalization")
                 .on_toggle(Message::ReplayGainSet),
-            toggler(app.gapless)
+            toggler(app.gapless).style(crate::ui::theme::toggler_style(palette))
                 .label("Gapless playback")
                 .on_toggle(Message::GaplessSet),
         ]
@@ -57,17 +57,17 @@ pub fn view<'a>(app: &Aether) -> Element<'a, Message> {
     col = col.push(slider_row(
         "Preamp".to_string(),
         format!("{:.1} dB", eq.preamp_db),
-        slider(-12.0..=12.0, eq.preamp_db, Message::EqPreampSet).width(Fill).into(),
+        slider(-12.0..=12.0, eq.preamp_db, Message::EqPreampSet).width(Fill).style(crate::ui::theme::slider_style(palette)).into(),
     ));
     col = col.push(slider_row(
         "Bass boost".to_string(),
         format!("{:.1} dB", eq.bass_boost_db),
-        slider(0.0..=12.0, eq.bass_boost_db, Message::EqBassSet).width(Fill).into(),
+        slider(0.0..=12.0, eq.bass_boost_db, Message::EqBassSet).width(Fill).style(crate::ui::theme::slider_style(palette)).into(),
     ));
     col = col.push(slider_row(
         "Crossfade".to_string(),
         format!("{:.0}s", app.crossfade_secs),
-        slider(0.0..=12.0, app.crossfade_secs, Message::CrossfadeSet).width(Fill).into(),
+        slider(0.0..=12.0, app.crossfade_secs, Message::CrossfadeSet).width(Fill).style(crate::ui::theme::slider_style(palette)).into(),
     ));
 
     // Band sliders.
@@ -77,12 +77,13 @@ pub fn view<'a>(app: &Aether) -> Element<'a, Message> {
         bands = bands.push(slider_row(
             band_label(*freq),
             format!("{gain:+.1} dB"),
-            slider(-12.0..=12.0, gain, move |v| Message::EqGainSet(i, v)).width(Fill).into(),
+            slider(-12.0..=12.0, gain, move |v| Message::EqGainSet(i, v)).width(Fill).style(crate::ui::theme::slider_style(palette)).into(),
         ));
     }
     col = col.push(container(bands).style(|_t: &iced::Theme| surface_container(12.0)).padding(16));
 
     scrollable(container(col.spacing(16).padding([20, 24])).width(Fill))
+        .style(crate::ui::theme::scrollable_style(palette))
         .width(Fill)
         .height(Fill)
         .into()

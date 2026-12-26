@@ -70,7 +70,8 @@ pub fn view<'a>(app: &Aether) -> Element<'a, Message> {
     let body = scrollable(lines.width(Fill))
         .id(scrollable::Id::new("lyrics-scroll"))
         .width(Fill)
-        .height(Fill);
+        .height(Fill)
+        .style(crate::ui::theme::scrollable_style(palette));
 
     container(
         column![

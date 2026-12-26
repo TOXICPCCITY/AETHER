@@ -88,7 +88,7 @@ pub fn view<'a>(app: &Aether) -> Element<'a, Message> {
                 .on_press(Message::QueueDragStart(i)),
         );
     }
-    col = col.push(scrollable(list).width(Fill).height(Fill));
+    col = col.push(scrollable(list).width(Fill).height(Fill).style(crate::ui::theme::scrollable_style(palette)));
     col = col.push(
         text("Drag rows to reorder · click a row to play it")
             .size(11)

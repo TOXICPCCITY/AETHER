@@ -9,6 +9,18 @@ use crate::library::model::hash_str;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
+/// Prevent a console window flashing on Windows when spawning yt-dlp.
+fn configure_no_window(cmd: &mut Command) {
+    #[cfg(target_os = "windows")]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        cmd.creation_flags(CREATE_NO_WINDOW);
+    }
+    #[cfg(not(target_os = "windows"))]
+    let _ = cmd;
+}
+
 #[derive(Debug, Clone)]
 pub struct OnlineTrack {
     pub title: String,
@@ -64,8 +76,88 @@ fn piped_get_json(client: &reqwest::blocking::Client, path: &str) -> Result<serd
     Err(last_err)
 }
 
-/// Search songs via Piped. Blocking — call from a worker thread.
+/// Search songs. Preferred path is YouTube via `yt-dlp` (`ytsearch10:`),
+/// falling back to the Piped API. Blocking — call from a worker thread.
 pub fn search_online(query: &str) -> Result<Vec<OnlineTrack>, String> {
+    if yt_dlp_available() {
+        if let Ok(results) = search_ytdlp(query) {
+            if !results.is_empty() {
+                return Ok(results);
+            }
+        }
+    }
+    search_piped(query)
+}
+
+/// Search YouTube through a `yt-dlp` subprocess (flat playlist, JSON lines).
+fn search_ytdlp(query: &str) -> Result<Vec<OnlineTrack>, String> {
+    let search_arg = format!("ytsearch10:{query}");
+    let mut cmd = Command::new("yt-dlp");
+    cmd.args(["--flat-playlist", "--no-warnings", "--no-playlist", "-j"])
+        .arg(&search_arg)
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::null());
+    configure_no_window(&mut cmd);
+    let output = cmd
+        .output()
+        .map_err(|e| format!("failed to run yt-dlp search: {e}"))?;
+    if !output.status.success() {
+        return Err(format!("yt-dlp search exited with {}", output.status));
+    }
+    let text = String::from_utf8_lossy(&output.stdout);
+    let mut out = Vec::new();
+    for line in text.lines() {
+        let v: serde_json::Value = match serde_json::from_str(line) {
+            Ok(v) => v,
+            Err(_) => continue,
+        };
+        let video_id = v.get("id").and_then(|x| x.as_str()).unwrap_or("");
+        if video_id.is_empty() {
+            continue;
+        }
+        let webpage = v
+            .get("webpage_url")
+            .and_then(|x| x.as_str())
+            .filter(|s| !s.is_empty())
+            .map(|s| s.to_string())
+            .unwrap_or_else(|| format!("https://www.youtube.com/watch?v={video_id}"));
+        let artist = ["uploader", "channel", "creator"]
+            .iter()
+            .find_map(|k| v.get(*k).and_then(|x| x.as_str()).filter(|s| !s.is_empty()))
+            .unwrap_or("Unknown Artist")
+            .to_string();
+        let title = v
+            .get("title")
+            .and_then(|x| x.as_str())
+            .filter(|s| !s.is_empty())
+            .unwrap_or("Unknown Title")
+            .to_string();
+        let thumbnail = v
+            .get("thumbnail")
+            .and_then(|x| x.as_str())
+            .map(|s| s.to_string())
+            .or_else(|| {
+                v.get("thumbnails")
+                    .and_then(|x| x.as_array())
+                    .and_then(|arr| arr.last())
+                    .and_then(|t| t.get("url"))
+                    .and_then(|x| x.as_str())
+                    .map(|s| s.to_string())
+            });
+        out.push(OnlineTrack {
+            title,
+            artist,
+            webpage_url: webpage,
+            stream_url: None,
+            duration_secs: v.get("duration").and_then(|x| x.as_f64()).unwrap_or(0.0),
+            thumbnail,
+        });
+    }
+    Ok(out)
+}
+
+/// Search songs via Piped. Blocking — call from a worker thread.
+fn search_piped(query: &str) -> Result<Vec<OnlineTrack>, String> {
     let client = http_client()?;
     let body = piped_get_json(
         &client,
@@ -84,11 +176,6 @@ pub fn search_online(query: &str) -> Result<Vec<OnlineTrack>, String> {
         } else {
             format!("https://www.youtube.com{url}")
         };
-        let video_id = url
-            .split("v=")
-            .nth(1)
-            .map(|s| s.split('&').next().unwrap_or(s).to_string())
-            .unwrap_or_default();
         out.push(OnlineTrack {
             title: item
                 .get("title")
@@ -100,8 +187,9 @@ pub fn search_online(query: &str) -> Result<Vec<OnlineTrack>, String> {
                 .and_then(|v| v.as_str())
                 .unwrap_or("Unknown Artist")
                 .to_string(),
-            webpage_url: webpage.clone(),
-            stream_url: resolve_piped_stream(&client, &video_id),
+            webpage_url: webpage,
+            // Resolved lazily at play time (see ensure_cached).
+            stream_url: None,
             duration_secs: item.get("duration").and_then(|v| v.as_f64()).unwrap_or(0.0),
             thumbnail: item
                 .get("thumbnail")
@@ -137,13 +225,12 @@ fn resolve_piped_stream(client: &reqwest::blocking::Client, video_id: &str) -> O
 
 /// yt-dlp presence check (cached by the caller on startup).
 pub fn yt_dlp_available() -> bool {
-    Command::new("yt-dlp")
-        .arg("--version")
+    let mut cmd = Command::new("yt-dlp");
+    cmd.arg("--version")
         .stdout(std::process::Stdio::null())
-        .stderr(std::process::Stdio::null())
-        .status()
-        .map(|s| s.success())
-        .unwrap_or(false)
+        .stderr(std::process::Stdio::null());
+    configure_no_window(&mut cmd);
+    cmd.status().map(|s| s.success()).unwrap_or(false)
 }
 
 /// Download (or reuse) the cached audio file for an online track.
@@ -173,7 +260,8 @@ pub fn ensure_cached(
     // 1) yt-dlp direct download (best audio only, no ads ever).
     if !prefer_direct && yt_dlp_available() {
         let out_pattern = cache_dir.join(format!("{key}.%(ext)s"));
-        let status = Command::new("yt-dlp")
+        let mut dl_cmd = Command::new("yt-dlp");
+        dl_cmd
             .args([
                 "--no-playlist",
                 "--no-warnings",
@@ -184,8 +272,9 @@ pub fn ensure_cached(
             .arg(&out_pattern)
             .arg(&track.webpage_url)
             .stdout(std::process::Stdio::null())
-            .stderr(std::process::Stdio::piped())
-            .status();
+            .stderr(std::process::Stdio::piped());
+        configure_no_window(&mut dl_cmd);
+        let status = dl_cmd.status();
         match status {
             Ok(s) if s.success() => {
                 if let Ok(entries) = std::fs::read_dir(cache_dir) {
@@ -224,7 +313,12 @@ pub fn ensure_cached(
 }
 
 pub fn download_url(url: &str, dest: &Path) -> Result<(), String> {
-    let client = http_client()?;
+    // Full-song downloads need a much longer budget than API calls.
+    let client = reqwest::blocking::Client::builder()
+        .timeout(std::time::Duration::from_secs(300))
+        .user_agent("AETHER/0.2 (native desktop music player)")
+        .build()
+        .map_err(|e| format!("cannot build HTTP client: {e}"))?;
     let mut resp = client
         .get(url)
         .send()

@@ -140,7 +140,8 @@ pub fn view<'a>(app: &Aether) -> Element<'a, Message> {
             .style(button_style(palette, BtnVariant::Icon))
             .on_press(Message::VolumeMuteToggle),
         slider(0.0..=1.0, app.volume, Message::VolumeChanged)
-            .width(Length::Fixed(110.0)),
+            .width(Length::Fixed(110.0))
+            .style(crate::ui::theme::slider_style(palette)),
         button(text("☰").size(15).style(|_t: &iced::Theme| crate::ui::theme::txt(TEXT_DIM)))
             .padding([6, 9])
             .style(button_style(palette, BtnVariant::Icon))

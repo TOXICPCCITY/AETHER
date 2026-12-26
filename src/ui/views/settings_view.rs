@@ -41,7 +41,7 @@ pub fn view<'a>(app: &Aether) -> Element<'a, Message> {
                 .on_submit(Message::FolderAdd)
                 .padding(10)
                 .width(Fill)
-                .style(text_input_style()),
+                .style(text_input_style(palette)),
             button(text("Add folder").size(13).style(|_t: &iced::Theme| crate::ui::theme::txt(TEXT)))
                 .padding([9, 14])
                 .style(button_style(palette, BtnVariant::Plain))
@@ -64,7 +64,7 @@ pub fn view<'a>(app: &Aether) -> Element<'a, Message> {
     // -- Appearance ----------------------------------------------------------
     col = col.push(section("Appearance", palette));
     col = col.push(
-        toggler(app.monochrome)
+        toggler(app.monochrome).style(crate::ui::theme::toggler_style(palette))
             .label("Monochrome mode (ignore cover accent)")
             .on_toggle(Message::MonochromeSet),
     );
@@ -105,12 +105,12 @@ pub fn view<'a>(app: &Aether) -> Element<'a, Message> {
     // -- Integrations ---------------------------------------------------------
     col = col.push(section("Integrations", palette));
     col = col.push(
-        toggler(app.media_keys_enabled)
+        toggler(app.media_keys_enabled).style(crate::ui::theme::toggler_style(palette))
             .label("OS media keys & taskbar controls (SMTC / MPRIS)")
             .on_toggle(Message::MediaKeysSet),
     );
     col = col.push(
-        toggler(app.discord_enabled)
+        toggler(app.discord_enabled).style(crate::ui::theme::toggler_style(palette))
             .label("Discord Rich Presence")
             .on_toggle(Message::DiscordEnabledSet),
     );
@@ -122,7 +122,7 @@ pub fn view<'a>(app: &Aether) -> Element<'a, Message> {
                 .on_submit(Message::DiscordIdApply)
                 .padding(10)
                 .width(Length::Fixed(320.0))
-                .style(text_input_style()),
+                .style(text_input_style(palette)),
             button(text("Apply").size(13).style(|_t: &iced::Theme| crate::ui::theme::txt(TEXT)))
                 .padding([9, 14])
                 .style(button_style(palette, BtnVariant::Plain))
@@ -156,6 +156,7 @@ pub fn view<'a>(app: &Aether) -> Element<'a, Message> {
     );
 
     scrollable(container(col.padding([20, 24])).width(Fill))
+        .style(crate::ui::theme::scrollable_style(palette))
         .width(Fill)
         .height(Fill)
         .into()

@@ -2,7 +2,7 @@
 //! borders, and a dynamic accent extracted from the playing cover art.
 
 use iced::border::Radius;
-use iced::widget::{button, container, text_input};
+use iced::widget::{button, container, scrollable, slider, text_input, toggler};
 pub use iced::Color;
 use iced::{Border, Theme};
 
@@ -191,18 +191,110 @@ pub fn button_style(palette: Palette, variant: BtnVariant) -> impl Fn(&Theme, bu
     }
 }
 
-pub fn text_input_style() -> impl Fn(&Theme, text_input::Status) -> text_input::Style {
-    |_theme: &Theme, _status: text_input::Status| text_input::Style {
-        background: iced::Background::Color(SURFACE_ALT),
-        border: Border {
-            color: BORDER,
-            width: 1.0,
-            radius: Radius::new(10.0),
-        },
-        icon: TEXT_DIM,
-        placeholder: TEXT_FAINT,
-        value: TEXT,
-        selection: Color::from_rgba8(120, 120, 130, 0.4),
+pub fn text_input_style(palette: Palette) -> impl Fn(&Theme, text_input::Status) -> text_input::Style {
+    move |_theme: &Theme, status: text_input::Status| {
+        let border_color = match status {
+            text_input::Status::Focused => palette.accent,
+            text_input::Status::Hovered => TEXT_DIM,
+            _ => BORDER,
+        };
+        text_input::Style {
+            background: iced::Background::Color(SURFACE_ALT),
+            border: Border {
+                color: border_color,
+                width: 1.0,
+                radius: Radius::new(10.0),
+            },
+            icon: TEXT_DIM,
+            placeholder: TEXT_FAINT,
+            value: TEXT,
+            selection: Color::from_rgba8(120, 120, 130, 0.4),
+        }
+    }
+}
+
+/// Accent-filled slider rail with a white circular handle.
+pub fn slider_style(palette: Palette) -> impl Fn(&Theme, slider::Status) -> slider::Style {
+    move |_theme: &Theme, status: slider::Status| {
+        let handle_bg = match status {
+            slider::Status::Dragged => palette.accent,
+            _ => TEXT,
+        };
+        slider::Style {
+            rail: slider::Rail {
+                backgrounds: (SURFACE_HOVER.into(), palette.accent.into()),
+                width: 4.0,
+                border: Border {
+                    color: Color::TRANSPARENT,
+                    width: 0.0,
+                    radius: Radius::new(2.0),
+                },
+            },
+            handle: slider::Handle {
+                shape: slider::HandleShape::Circle { radius: 7.0 },
+                background: handle_bg.into(),
+                border_width: 0.0,
+                border_color: Color::TRANSPARENT,
+            },
+        }
+    }
+}
+
+/// Accent toggler: accent track when on, obsidian when off.
+pub fn toggler_style(palette: Palette) -> impl Fn(&Theme, toggler::Status) -> toggler::Style {
+    move |_theme: &Theme, status: toggler::Status| {
+        let (is_on, hovered) = match status {
+            toggler::Status::Active { is_toggled } => (is_toggled, false),
+            toggler::Status::Hovered { is_toggled } => (is_toggled, true),
+            toggler::Status::Disabled => (false, false),
+        };
+        toggler::Style {
+            background: if is_on {
+                if hovered { palette.accent } else { palette.accent_dim }
+            } else if hovered {
+                SURFACE_HOVER
+            } else {
+                SURFACE_ALT
+            },
+            background_border_width: 1.0,
+            background_border_color: if is_on { Color::TRANSPARENT } else { BORDER },
+            foreground: if is_on { BG } else { TEXT_DIM },
+            foreground_border_width: 0.0,
+            foreground_border_color: Color::TRANSPARENT,
+        }
+    }
+}
+
+/// Thin dark scrollbar rails; the thumb brightens on hover, accent on drag.
+pub fn scrollable_style(palette: Palette) -> impl Fn(&Theme, scrollable::Status) -> scrollable::Style {
+    move |_theme: &Theme, status: scrollable::Status| {
+        let (scroller_color, rail_background) = match status {
+            scrollable::Status::Active => (rgb(48, 48, 54), None),
+            scrollable::Status::Hovered { .. } => (TEXT_DIM, Some(SURFACE_ALT.into())),
+            scrollable::Status::Dragged { .. } => (palette.accent, Some(SURFACE_ALT.into())),
+        };
+        let rail = scrollable::Rail {
+            background: rail_background,
+            border: Border {
+                color: Color::TRANSPARENT,
+                width: 0.0,
+                radius: Radius::new(4.0),
+            },
+            scroller: scrollable::Scroller {
+                color: scroller_color,
+                border: Border {
+                    color: Color::TRANSPARENT,
+                    width: 0.0,
+                    radius: Radius::new(4.0),
+                },
+            },
+        };
+        scrollable::Style {
+            container: container::Style::default(),
+            vertical_rail: rail,
+            horizontal_rail: rail,
+            gap: Some(SURFACE.into()),
+        }
     }
 }
 

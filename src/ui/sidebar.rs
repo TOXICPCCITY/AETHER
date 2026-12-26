@@ -82,7 +82,7 @@ pub fn view<'a>(app: &Aether) -> Element<'a, Message> {
                 .style(button_style(palette, BtnVariant::Nav))
                 .on_press(Message::PlaylistNew),
         );
-        col = col.push(scrollable(pl_col).height(Fill).width(Fill));
+        col = col.push(scrollable(pl_col).height(Fill).width(Fill).style(crate::ui::theme::scrollable_style(palette)));
     } else {
         col = col.push(iced::widget::vertical_space().height(Fill));
     }

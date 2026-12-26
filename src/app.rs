@@ -198,6 +198,7 @@ pub enum Message {
     PaletteConfirm,
     // Async artwork
     CoverReady { track_id: String, avg: Option<[f32; 3]> },
+    YtDlpChecked(bool),
     // Global events / tick
     Tick(Instant),
     RawEvent(Event),
@@ -264,7 +265,7 @@ pub struct Aether {
     pub top_artists: Vec<String>,
     pub playlists: Vec<Playlist>,
     list_cache: HashMap<ListId, Vec<usize>>,
-    cover_cache: HashMap<String, ImageHandle>,
+    cover_cache: HashMap<PathBuf, ImageHandle>,
     searcher: LibrarySearch,
     // View state
     pub view: ViewKind,
@@ -380,6 +381,13 @@ impl Aether {
         if persisted.folders.is_empty() {
             persisted.folders = cfg.library_dirs.clone();
         }
+        if persisted.folders.is_empty() {
+            if let Some(music) = dirs::audio_dir() {
+                if music.is_dir() {
+                    persisted.folders.push(music);
+                }
+            }
+        }
 
         let mut pending_toasts: Vec<(String, ToastKind)> = Vec::new();
         let db_path = data_dir.join("library.db");
@@ -441,7 +449,6 @@ impl Aether {
             None
         };
 
-        let yt_dlp_available = streaming::yt_dlp_available();
         let cache_size_bytes = streaming::cache_size_bytes(&streams_dir);
         let repeat = match persisted.repeat.as_str() {
             "all" => RepeatMode::All,
@@ -524,7 +531,7 @@ impl Aether {
             scanning: false,
             scan_message: String::new(),
             cache_size_bytes,
-            yt_dlp_available,
+            yt_dlp_available: false,
             settings_dirty: false,
             last_settings_change: Instant::now(),
             toasts: Vec::new(),
@@ -548,7 +555,15 @@ impl Aether {
         } else {
             Task::none()
         };
-        (app, scan_task)
+        let yt_task = Task::perform(
+            async {
+                tokio::task::spawn_blocking(streaming::yt_dlp_available)
+                    .await
+                    .unwrap_or(false)
+            },
+            Message::YtDlpChecked,
+        );
+        (app, Task::batch(vec![scan_task, yt_task]))
     }
 
     // -- small helpers --------------------------------------------------------
@@ -810,8 +825,9 @@ impl Aether {
     fn populate_cover_cache(&mut self) {
         for t in &self.tracks {
             if let Some(p) = &t.cover_path {
-                let key = p.to_string_lossy().into_owned();
-                self.cover_cache.entry(key).or_insert_with(|| ImageHandle::from_path(p.clone()));
+                self.cover_cache
+                    .entry(p.clone())
+                    .or_insert_with(|| ImageHandle::from_path(p.clone()));
             }
         }
     }
@@ -821,7 +837,7 @@ impl Aether {
     }
 
     pub fn cover_handle_for_path(&self, path: &Path) -> Option<ImageHandle> {
-        self.cover_cache.get(&path.to_string_lossy().into_owned()).cloned()
+        self.cover_cache.get(path).cloned()
     }
 
     fn current_list_id(&self) -> ListId {
@@ -1064,6 +1080,28 @@ impl Aether {
                 source: "LRCLIB".to_string(),
                 result,
             },
+        )
+    }
+
+    fn start_online_search(&mut self) -> Task<Message> {
+        let query = self.search_query.trim().to_string();
+        if query.is_empty() {
+            self.toast_error("Type a search query first.");
+            return Task::none();
+        }
+        if self.online_searching {
+            return Task::none();
+        }
+        self.online_searching = true;
+        self.online_error = None;
+        self.online_results.clear();
+        Task::perform(
+            async move {
+                tokio::task::spawn_blocking(move || streaming::search_online(&query))
+                    .await
+                    .map_err(|e| format!("online search task failed: {e}"))?
+            },
+            Message::OnlineSearchFinished,
         )
     }
 
@@ -1473,32 +1511,19 @@ impl Aether {
                 }
                 self.list_offset_rows = 0.0;
                 self.selected_row = 0;
-                let mut cache = self.list_cache.clone();
-                self.refresh_search_list(&mut cache);
-                self.list_cache = cache;
+                let idx = if self.search_query.trim().is_empty() {
+                    (0..self.tracks.len()).collect()
+                } else {
+                    self.searcher.search(&self.tracks, &self.search_query, usize::MAX)
+                };
+                self.list_cache.insert(ListId::Search, idx);
                 Task::none()
             }
             Message::SearchSubmit => {
                 self.view = ViewKind::Search;
-                Task::none()
+                self.start_online_search()
             }
-            Message::SearchOnlineSubmit => {
-                let query = self.search_query.trim().to_string();
-                if query.is_empty() {
-                    self.toast_error("Type a search query first.");
-                    return Task::none();
-                }
-                self.online_searching = true;
-                self.online_error = None;
-                Task::perform(
-                    async move {
-                        tokio::task::spawn_blocking(move || streaming::search_online(&query))
-                            .await
-                            .map_err(|e| format!("online search task failed: {e}"))?
-                    },
-                    Message::OnlineSearchFinished,
-                )
-            }
+            Message::SearchOnlineSubmit => self.start_online_search(),
             Message::OnlineSearchFinished(result) => {
                 self.online_searching = false;
                 match result {
@@ -1891,6 +1916,10 @@ impl Aether {
                 self.activate_palette_item(i)
             }
             // Artwork
+            Message::YtDlpChecked(found) => {
+                self.yt_dlp_available = found;
+                Task::none()
+            }
             Message::CoverReady { track_id, avg } => {
                 if self.current_track().map(|t| t.id.as_str()) == Some(track_id.as_str()) {
                     self.cover_avg = avg;
@@ -2485,7 +2514,7 @@ impl Aether {
             .on_submit(Message::SearchSubmit)
             .padding([8, 12])
             .width(Length::Fixed(360.0))
-            .style(crate::ui::theme::text_input_style());
+            .style(crate::ui::theme::text_input_style(palette));
 
         let drag_zone: Element<Message> = mouse_area(container(
             row![
@@ -2580,8 +2609,8 @@ impl Aether {
                     .on_input(Message::PaletteQueryChanged)
                     .on_submit(Message::PaletteConfirm)
                     .padding(12)
-                    .style(crate::ui::theme::text_input_style()),
-                scrollable(list).height(Length::Fixed(320.0)).width(Fill),
+                    .style(crate::ui::theme::text_input_style(palette)),
+                scrollable(list).height(Length::Fixed(320.0)).width(Fill).style(crate::ui::theme::scrollable_style(palette)),
             ]
             .spacing(10)
             .padding(14),

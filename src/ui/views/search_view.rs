@@ -66,7 +66,7 @@ pub fn view<'a>(app: &Aether) -> Element<'a, Message> {
             for (i, t) in app.online_results.iter().enumerate() {
                 list = list.push(online_row(app, palette, i, t));
             }
-            col = col.push(scrollable(list).width(Fill));
+            col = col.push(scrollable(list).width(Fill).style(crate::ui::theme::scrollable_style(palette)));
         }
     }
 

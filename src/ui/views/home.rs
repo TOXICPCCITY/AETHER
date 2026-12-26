@@ -32,6 +32,7 @@ pub fn view<'a>(app: &'a Aether) -> Element<'a, Message> {
         .id(scrollable::Id::new("home-scroll"))
         .width(Fill)
         .height(Fill)
+        .style(crate::ui::theme::scrollable_style(palette))
         .into()
 }
 
@@ -206,17 +207,21 @@ fn album_row<'a>(app: &Aether, palette: Palette, album_indices: &[usize]) -> Ele
             scrollable::Scrollbar::new(),
         ))
         .width(Fill)
+        .style(crate::ui::theme::scrollable_style(palette))
         .into()
 }
 
 fn album_grid<'a>(app: &Aether, palette: Palette) -> Element<'a, Message> {
     let mut col = column![].spacing(12);
     let per_row = 4usize;
+    // Cap the grid: rendering thousands of album cards every frame is the
+    // main home-screen slowdown on large libraries.
+    let limit = app.albums.len().min(24);
     let mut i = 0usize;
-    while i < app.albums.len() {
+    while i < limit {
         let mut r = row![].spacing(12);
         for _ in 0..per_row {
-            if i >= app.albums.len() {
+            if i >= limit {
                 break;
             }
             r = r.push(album_card(app, palette, i));
@@ -259,6 +264,7 @@ fn artist_row<'a>(app: &Aether, palette: Palette) -> Element<'a, Message> {
             scrollable::Scrollbar::new(),
         ))
         .width(Fill)
+        .style(crate::ui::theme::scrollable_style(palette))
         .into()
 }
 
