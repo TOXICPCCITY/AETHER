@@ -14,6 +14,7 @@ on:
 
 permissions:
   contents: write
+  issues: write
 
 jobs:
   build:
@@ -76,26 +77,31 @@ jobs:
           set -o pipefail
           cargo build --release --target ${{ matrix.target }} ${{ matrix.features }} 2>&1 | tee "${{ runner.temp }}/build.log"
 
-      # On failure, push the compiler log to a per-job branch (ci-logs-<job>)
-      # so the errors can be read back without the web log UI.
+      # On failure, open an issue containing the compiler errors so they can
+      # be read back via the API (the raw step-log host is not always reachable).
       - name: Publish build log
         if: failure()
         shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          branch="ci-logs-${{ matrix.name }}"
-          if git ls-remote --exit-code --heads origin "$branch" >/dev/null 2>&1; then
-            git fetch origin "$branch"
-            git checkout -B "$branch" "origin/$branch"
-          else
-            git checkout -b "$branch"
-          fi
-          mkdir -p logs
-          cp "${{ runner.temp }}/build.log" "logs/${{ matrix.name }}-${{ github.run_id }}.log" || echo "build log missing" > "logs/${{ matrix.name }}-${{ github.run_id }}.log"
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add logs/
-          git commit -m "build log: ${{ matrix.name }} (run ${{ github.run_id }})" || true
-          git push origin "$branch"
+          log="${{ runner.temp }}/build.log"
+          {
+            echo "## Build failure — ${{ matrix.name }} (run ${{ github.run_id }}, attempt ${{ github.run_attempt }})"
+            echo
+            echo '```text'
+            if [ -f "$log" ]; then
+              awk '/^error(\[|:)/{p=1} p' "$log" | head -n 350
+              echo "... (tail of log) ..."
+              tail -n 60 "$log"
+            else
+              echo "no build log captured"
+            fi
+            echo '```'
+          } > issue-body.md
+          gh issue create --repo "${{ github.repository }}" \
+            --title "CI build failed: ${{ matrix.name }} (run ${{ github.run_id }})" \
+            --body-file issue-body.md || true
 
       - name: Package artifact
         shell: bash
