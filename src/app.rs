@@ -150,7 +150,7 @@ pub enum Message {
     SearchChanged(String),
     SearchSubmit,
     SearchOnlineSubmit,
-    OnlineSearchFinished(Result<Vec<OnlineTrack>, String>),
+    OnlineSearchFinished(u64, Result<Vec<OnlineTrack>, String>),
     PlayOnline(usize),
     AddOnline(usize),
     OnlineResolved { webpage: String, result: Result<PathBuf, String> },
@@ -303,6 +303,8 @@ pub struct Aether {
     pub online_results: Vec<OnlineTrack>,
     pub online_searching: bool,
     pub online_error: Option<String>,
+    pub online_search_started: Option<Instant>,
+    pub online_search_gen: u64,
     // Queue interactions
     pub queue_drag: Option<QueueDrag>,
     // Lyrics
@@ -509,6 +511,8 @@ impl Aether {
             online_results: Vec::new(),
             online_searching: false,
             online_error: None,
+            online_search_started: None,
+            online_search_gen: 0,
             queue_drag: None,
             lyrics: Vec::new(),
             lyrics_source: String::new(),
@@ -1089,10 +1093,13 @@ impl Aether {
             self.toast_error("Type a search query first.");
             return Task::none();
         }
-        if self.online_searching {
-            return Task::none();
-        }
+        // A new search supersedes any in-flight one: bump the generation so
+        // a late/never-arriving result from the previous request is ignored
+        // instead of wedging the UI on "Searching...".
+        self.online_search_gen += 1;
+        let gen = self.online_search_gen;
         self.online_searching = true;
+        self.online_search_started = Some(Instant::now());
         self.online_error = None;
         self.online_results.clear();
         Task::perform(
@@ -1101,7 +1108,7 @@ impl Aether {
                     .await
                     .map_err(|e| format!("online search task failed: {e}"))?
             },
-            Message::OnlineSearchFinished,
+            move |result| Message::OnlineSearchFinished(gen, result),
         )
     }
 
@@ -1524,8 +1531,13 @@ impl Aether {
                 self.start_online_search()
             }
             Message::SearchOnlineSubmit => self.start_online_search(),
-            Message::OnlineSearchFinished(result) => {
+            Message::OnlineSearchFinished(gen, result) => {
+                if gen != self.online_search_gen {
+                    // Stale result from a superseded/timed-out search.
+                    return Task::none();
+                }
                 self.online_searching = false;
+                self.online_search_started = None;
                 match result {
                     Ok(tracks) => {
                         self.online_results = tracks;
@@ -2143,6 +2155,23 @@ impl Aether {
 
         // Toasts expire after 5 seconds.
         self.toasts.retain(|t| now.duration_since(t.created) < Duration::from_secs(5));
+
+        // Online-search watchdog: never wedge on "Searching..." forever.
+        if self.online_searching {
+            let timed_out = self
+                .online_search_started
+                .map(|t| now.duration_since(t) > Duration::from_secs(45))
+                .unwrap_or(false);
+            if timed_out {
+                self.online_search_gen += 1;
+                self.online_searching = false;
+                self.online_search_started = None;
+                let msg = "Online search timed out. Check your connection and that yt-dlp is installed, then try again."
+                    .to_string();
+                self.online_error = Some(msg.clone());
+                self.toast_error(msg);
+            }
+        }
 
         // Debounced settings persistence.
         if self.settings_dirty && now.duration_since(self.last_settings_change) > Duration::from_millis(700) {

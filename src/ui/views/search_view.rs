@@ -32,7 +32,7 @@ pub fn view<'a>(app: &Aether) -> Element<'a, Message> {
                     .style(|_t: &iced::Theme| crate::ui::theme::txt(TEXT))
                     .width(Fill),
                 button(
-                    text(if app.online_searching { "Searching…" } else { "Search online" })
+                    text(if app.online_searching { "Searching YouTube…" } else { "Search online" })
                         .size(13)
                         .style(|_t: &iced::Theme| crate::ui::theme::txt(TEXT))
                 )
@@ -55,6 +55,13 @@ pub fn view<'a>(app: &Aether) -> Element<'a, Message> {
         }
         if let Some(err) = &app.online_error {
             col = col.push(text(err.clone()).size(12).style(|_t: &iced::Theme| crate::ui::theme::txt(DANGER)));
+        }
+        if app.online_searching {
+            col = col.push(
+                text("Searching YouTube via yt-dlp — results will appear here.")
+                    .size(12)
+                    .style(|_t: &iced::Theme| crate::ui::theme::txt(TEXT_FAINT)),
+            );
         }
         if !app.online_results.is_empty() {
             col = col.push(

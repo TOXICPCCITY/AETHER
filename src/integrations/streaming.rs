@@ -6,8 +6,11 @@
 //! to downloading the Piped `audioStreams` URL with reqwest.
 
 use crate::library::model::hash_str;
+use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::sync::OnceLock;
+use std::time::{Duration, Instant};
 
 /// Prevent a console window flashing on Windows when spawning yt-dlp.
 fn configure_no_window(cmd: &mut Command) {
@@ -19,6 +22,137 @@ fn configure_no_window(cmd: &mut Command) {
     }
     #[cfg(not(target_os = "windows"))]
     let _ = cmd;
+}
+
+/// Locate `yt-dlp`. GUI apps on Windows often inherit a stale `PATH`
+/// (Explorer started before yt-dlp was installed), so besides `PATH` we
+/// also check the well-known install spots (winget, pip --user, scoop-style
+/// dirs, chocolatey). Override with the `AETHER_YT_DLP` env var.
+pub fn find_yt_dlp() -> Option<PathBuf> {
+    static FOUND: OnceLock<Option<PathBuf>> = OnceLock::new();
+    FOUND.get_or_init(find_yt_dlp_uncached).clone()
+}
+
+fn find_yt_dlp_uncached() -> Option<PathBuf> {
+    if let Ok(p) = std::env::var("AETHER_YT_DLP") {
+        let pb = PathBuf::from(p);
+        if pb.is_file() {
+            return Some(pb);
+        }
+    }
+    #[cfg(windows)]
+    let names: [&str; 3] = ["yt-dlp.exe", "yt-dlp.bat", "yt-dlp"];
+    #[cfg(not(windows))]
+    let names: [&str; 1] = ["yt-dlp"];
+
+    if let Ok(path_var) = std::env::var("PATH") {
+        for dir in std::env::split_paths(&path_var) {
+            for name in names {
+                let cand = dir.join(name);
+                if cand.is_file() {
+                    return Some(cand);
+                }
+            }
+        }
+    }
+
+    let mut extra_dirs: Vec<PathBuf> = Vec::new();
+    if let Some(home) = dirs::home_dir() {
+        extra_dirs.push(home.join(".local").join("bin"));
+    }
+    #[cfg(windows)]
+    {
+        if let Some(local) = dirs::data_local_dir() {
+            // winget: %LOCALAPPDATA%\Microsoft\WinGet\Packages\<pkg>-<hash>\yt-dlp.exe
+            let pkgs = local.join("Microsoft").join("WinGet").join("Packages");
+            if let Ok(entries) = std::fs::read_dir(&pkgs) {
+                for e in entries.flatten() {
+                    extra_dirs.push(e.path());
+                }
+            }
+            // pip (per-user Python): %LOCALAPPDATA%\Programs\Python\Python3xx\Scripts
+            let py_dir = local.join("Programs").join("Python");
+            if let Ok(entries) = std::fs::read_dir(&py_dir) {
+                for e in entries.flatten() {
+                    extra_dirs.push(e.path().join("Scripts"));
+                }
+            }
+        }
+        if let Some(roaming) = dirs::data_dir() {
+            let py_dir = roaming.join("Python");
+            if let Ok(entries) = std::fs::read_dir(&py_dir) {
+                for e in entries.flatten() {
+                    extra_dirs.push(e.path().join("Scripts"));
+                }
+            }
+        }
+        extra_dirs.push(PathBuf::from(r"C:\ProgramData\chocolatey\bin"));
+    }
+    #[cfg(not(windows))]
+    {
+        extra_dirs.push(PathBuf::from("/opt/homebrew/bin"));
+        extra_dirs.push(PathBuf::from("/usr/local/bin"));
+    }
+    for dir in extra_dirs {
+        for name in names {
+            let cand = dir.join(name);
+            if cand.is_file() {
+                return Some(cand);
+            }
+        }
+    }
+    None
+}
+
+struct CmdOutput {
+    success: bool,
+    stdout: Vec<u8>,
+    stderr: Vec<u8>,
+}
+
+/// Run a command with a hard timeout (kills the child on expiry). stdout and
+/// stderr must already be piped by the caller if wanted. Without this, a
+/// stalled yt-dlp wedges online search/playback forever.
+fn run_timed(cmd: &mut Command, timeout: Duration) -> Result<CmdOutput, String> {
+    let mut child = cmd
+        .spawn()
+        .map_err(|e| format!("failed to start process: {e}"))?;
+    let out_thread = child.stdout.take().map(|mut so| {
+        std::thread::spawn(move || {
+            let mut v = Vec::new();
+            let _ = so.read_to_end(&mut v);
+            v
+        })
+    });
+    let err_thread = child.stderr.take().map(|mut se| {
+        std::thread::spawn(move || {
+            let mut v = Vec::new();
+            let _ = se.read_to_end(&mut v);
+            v
+        })
+    });
+    let deadline = Instant::now() + timeout;
+    let status = loop {
+        match child.try_wait() {
+            Ok(Some(s)) => break s,
+            Ok(None) => {
+                if Instant::now() >= deadline {
+                    let _ = child.kill();
+                    let _ = child.wait();
+                    return Err(format!("timed out after {}s", timeout.as_secs()));
+                }
+                std::thread::sleep(Duration::from_millis(50));
+            }
+            Err(e) => return Err(format!("waiting on process failed: {e}")),
+        }
+    };
+    let stdout = out_thread.map(|t| t.join().unwrap_or_default()).unwrap_or_default();
+    let stderr = err_thread.map(|t| t.join().unwrap_or_default()).unwrap_or_default();
+    Ok(CmdOutput {
+        success: status.success(),
+        stdout,
+        stderr,
+    })
 }
 
 #[derive(Debug, Clone)]
@@ -53,7 +187,7 @@ fn urlencode(s: &str) -> String {
 
 fn http_client() -> Result<reqwest::blocking::Client, String> {
     reqwest::blocking::Client::builder()
-        .timeout(std::time::Duration::from_secs(20))
+        .timeout(std::time::Duration::from_secs(10))
         .user_agent("AETHER/0.2 (native desktop music player)")
         .build()
         .map_err(|e| format!("cannot build HTTP client: {e}"))
@@ -79,30 +213,40 @@ fn piped_get_json(client: &reqwest::blocking::Client, path: &str) -> Result<serd
 /// Search songs. Preferred path is YouTube via `yt-dlp` (`ytsearch10:`),
 /// falling back to the Piped API. Blocking — call from a worker thread.
 pub fn search_online(query: &str) -> Result<Vec<OnlineTrack>, String> {
+    let mut notes: Vec<String> = Vec::new();
     if yt_dlp_available() {
-        if let Ok(results) = search_ytdlp(query) {
-            if !results.is_empty() {
-                return Ok(results);
-            }
+        match search_ytdlp(query) {
+            Ok(results) if !results.is_empty() => return Ok(results),
+            Ok(_) => notes.push("YouTube (yt-dlp) returned no results".to_string()),
+            Err(e) => notes.push(format!("yt-dlp search failed: {e}")),
         }
+    } else {
+        notes.push(
+            "yt-dlp not found (checked PATH and common install folders). Install it —              Windows: `winget install yt-dlp.yt-dlp`, elsewhere: `pip install yt-dlp` —              then restart AETHER"
+                .to_string(),
+        );
     }
-    search_piped(query)
+    match search_piped(query) {
+        Ok(results) => Ok(results),
+        Err(e) => Err(format!("{} Piped fallback also failed: {e}", notes.join(" "))),
+    }
 }
 
 /// Search YouTube through a `yt-dlp` subprocess (flat playlist, JSON lines).
 fn search_ytdlp(query: &str) -> Result<Vec<OnlineTrack>, String> {
+    let exe = find_yt_dlp().ok_or_else(|| "yt-dlp executable not found".to_string())?;
     let search_arg = format!("ytsearch10:{query}");
-    let mut cmd = Command::new("yt-dlp");
-    cmd.args(["--flat-playlist", "--no-warnings", "--no-playlist", "-j"])
+    let mut cmd = Command::new(exe);
+    cmd.args(["--flat-playlist", "--no-warnings", "--no-playlist", "--socket-timeout", "15", "-j"])
         .arg(&search_arg)
         .stdout(std::process::Stdio::piped())
-        .stderr(std::process::Stdio::null());
+        .stderr(std::process::Stdio::piped());
     configure_no_window(&mut cmd);
-    let output = cmd
-        .output()
-        .map_err(|e| format!("failed to run yt-dlp search: {e}"))?;
-    if !output.status.success() {
-        return Err(format!("yt-dlp search exited with {}", output.status));
+    let output = run_timed(&mut cmd, Duration::from_secs(30))?;
+    if !output.success {
+        let tail = String::from_utf8_lossy(&output.stderr);
+        let tail = tail.lines().last().unwrap_or("yt-dlp search failed");
+        return Err(tail.to_string());
     }
     let text = String::from_utf8_lossy(&output.stdout);
     let mut out = Vec::new();
@@ -225,12 +369,17 @@ fn resolve_piped_stream(client: &reqwest::blocking::Client, video_id: &str) -> O
 
 /// yt-dlp presence check (cached by the caller on startup).
 pub fn yt_dlp_available() -> bool {
-    let mut cmd = Command::new("yt-dlp");
+    let Some(exe) = find_yt_dlp() else {
+        return false;
+    };
+    let mut cmd = Command::new(exe);
     cmd.arg("--version")
         .stdout(std::process::Stdio::null())
         .stderr(std::process::Stdio::null());
     configure_no_window(&mut cmd);
-    cmd.status().map(|s| s.success()).unwrap_or(false)
+    run_timed(&mut cmd, Duration::from_secs(5))
+        .map(|o| o.success)
+        .unwrap_or(false)
 }
 
 /// Download (or reuse) the cached audio file for an online track.
@@ -258,36 +407,38 @@ pub fn ensure_cached(
     }
 
     // 1) yt-dlp direct download (best audio only, no ads ever).
-    if !prefer_direct && yt_dlp_available() {
-        let out_pattern = cache_dir.join(format!("{key}.%(ext)s"));
-        let mut dl_cmd = Command::new("yt-dlp");
-        dl_cmd
-            .args([
-                "--no-playlist",
-                "--no-warnings",
-                "-f",
-                "bestaudio/best",
-                "-o",
-            ])
-            .arg(&out_pattern)
-            .arg(&track.webpage_url)
-            .stdout(std::process::Stdio::null())
-            .stderr(std::process::Stdio::piped());
-        configure_no_window(&mut dl_cmd);
-        let status = dl_cmd.status();
-        match status {
-            Ok(s) if s.success() => {
-                if let Ok(entries) = std::fs::read_dir(cache_dir) {
-                    for entry in entries.flatten() {
-                        let p = entry.path();
-                        if p.file_stem().and_then(|s| s.to_str()) == Some(key.as_str()) {
-                            return Ok(p);
+    if !prefer_direct {
+        if let Some(exe) = find_yt_dlp() {
+            let out_pattern = cache_dir.join(format!("{key}.%(ext)s"));
+            let mut dl_cmd = Command::new(exe);
+            dl_cmd
+                .args([
+                    "--no-playlist",
+                    "--no-warnings",
+                    "--socket-timeout",
+                    "20",
+                    "-f",
+                    "bestaudio/best",
+                    "-o",
+                ])
+                .arg(&out_pattern)
+                .arg(&track.webpage_url)
+                .stdout(std::process::Stdio::null())
+                .stderr(std::process::Stdio::piped());
+            configure_no_window(&mut dl_cmd);
+            if let Ok(o) = run_timed(&mut dl_cmd, Duration::from_secs(180)) {
+                if o.success {
+                    if let Ok(entries) = std::fs::read_dir(cache_dir) {
+                        for entry in entries.flatten() {
+                            let p = entry.path();
+                            if p.file_stem().and_then(|s| s.to_str()) == Some(key.as_str()) {
+                                return Ok(p);
+                            }
                         }
                     }
                 }
             }
-            Ok(_) => { /* fall through to HTTP download */ }
-            Err(_) => { /* fall through */ }
+            // fall through to HTTP download
         }
     }
 

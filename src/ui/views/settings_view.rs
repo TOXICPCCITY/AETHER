@@ -97,7 +97,7 @@ pub fn view<'a>(app: &Aether) -> Element<'a, Message> {
         .align_y(iced::Alignment::Center),
     );
     col = col.push(
-        text(format!("yt-dlp: {}", if app.yt_dlp_available { "found on PATH" } else { "not found — Piped download fallback will be used" }))
+        text(format!("yt-dlp: {}", if app.yt_dlp_available { "found" } else { "not found — install: winget install yt-dlp.yt-dlp, then restart AETHER" }))
             .size(12)
             .style(|_t: &iced::Theme| crate::ui::theme::txt(TEXT_FAINT)),
     );
